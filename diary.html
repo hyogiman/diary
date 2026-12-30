@@ -473,6 +473,7 @@ body.diary-page #fabStamp{bottom:calc(76px + env(safe-area-inset-bottom))}
    여기서는 body.resting 이 빠지는 순간 모든 것이 저절로 원래대로 돌아온다. */
 #restDock{position:fixed;left:18px;bottom:calc(26px + env(safe-area-inset-bottom));
   z-index:131;display:flex;align-items:center;gap:8px}
+body:not(.resting) #restDock{display:none}
 body.diary-page #restDock{bottom:calc(76px + env(safe-area-inset-bottom))}
 #fabRest{height:44px;padding:0 15px;border-radius:999px;background:var(--field);color:var(--ink);
   border:1.5px solid var(--rule);box-shadow:0 6px 18px rgba(40,25,10,.18);transition:.15s;
@@ -595,13 +596,6 @@ mark{background:var(--mark-bg);color:var(--mark-ink);border-radius:3px;padding:0
   .dl-when{margin-left:0;width:100%}
   .done-lib-card{padding:12px}
 }
-#schedOpen{position:fixed;right:0;top:50%;transform:translateY(-50%);z-index:110;
-  background:var(--card);border:1.5px solid var(--rule);border-right:none;
-  border-radius:12px 0 0 12px;padding:14px 7px;box-shadow:-3px 0 12px rgba(120,80,40,.16);
-  display:flex;flex-direction:column;align-items:center;gap:5px;transition:.15s}
-#schedOpen:hover{background:var(--paper-deep);padding-right:10px}
-#schedOpen .sh-arrow{font-size:1.15rem;font-weight:800;color:var(--accent);line-height:1}
-#schedOpen .sh-txt{writing-mode:vertical-rl;font-size:.72rem;font-weight:800;color:var(--accent-deep);letter-spacing:.08em}
 #schedDrawer{position:fixed;inset:0;z-index:120}
 #schedBackdrop{position:absolute;inset:0;background:rgba(40,25,10,.35);opacity:0;transition:opacity .25s}
 #schedDrawer.on #schedBackdrop{opacity:1}
@@ -684,7 +678,8 @@ body[data-theme="dark"] .tl-ev.task{background:#453A26;border-color:#E0A33E;colo
 .g-note{width:calc(100% - 30px);margin:9px 0 0 30px;border:1.5px solid var(--rule);
   border-radius:9px;background:var(--surface);padding:9px 11px;font-size:.88rem;line-height:1.5;
   resize:vertical;overflow:hidden;min-height:72px;font-family:inherit;color:var(--ink)}
-#goalPeekBox{max-width:900px;margin:10px auto 0;padding:0 26px}
+#goalPeekWrap{max-width:900px;margin:10px auto 0;padding:0 26px}
+#foldPeek{display:block;margin:8px auto 0}
 .peek{background:var(--card);border:1.5px solid var(--rule);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow)}
 .peek.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .peek.two .peek-col:first-child{border-right:1.5px solid var(--rule);padding-right:14px}
@@ -1104,24 +1099,6 @@ body[data-theme="dark"] .tl-ev.task{background:#453A26;border-color:#E0A33E;colo
 .per-item.on{color:var(--accent-deep);font-size:1.12rem}
 .per-item .now{font-family:Pretendard,sans-serif;font-size:.64rem;font-weight:800;color:#fff;
   background:var(--accent);border-radius:999px;padding:1px 7px;vertical-align:middle}
-
-/* ───────── 설정 메뉴 묶음 ───────── */
-/* 같은 성격끼리 상자로 묶어 경계를 분명히 — 항목이 많아 그냥 나열하면 구분이 안 된다 */
-.set-sec{border:1.5px solid var(--rule);border-radius:12px;background:var(--paper-deep);
-  padding:8px 9px 10px;display:flex;flex-direction:column;gap:8px}
-.set-sec .btn-line{background:var(--card)}
-.set-grp{font-family:'Jua',sans-serif;font-size:.8rem;color:var(--accent-deep);
-  padding:2px 2px 5px;border-bottom:1.5px dashed var(--rule);letter-spacing:.02em}
-.set-sec.danger{border-color:#E4B3AA;background:rgba(200,90,74,.07)}
-.set-sec.danger .set-grp{color:var(--danger);border-bottom-color:#E4B3AA}
-.set-more{display:flex;align-items:center;justify-content:center;gap:6px;
-  border-style:dashed;color:var(--ink-soft)}
-.set-more .ar{transition:.15s;display:inline-block}
-.set-more.open{background:var(--paper-deep);color:var(--accent-deep)}
-.set-more.open .ar{transform:rotate(180deg)}
-#setMoreBox{display:flex;flex-direction:column;gap:10px;
-  padding:10px;border-radius:12px;border:1.5px dashed var(--rule);background:rgba(0,0,0,.03)}
-#setMoreBox.hidden{display:none}
 
 /* ───────── 🕘 되돌리기 ───────── */
 #undoModal{position:fixed;inset:0;background:rgba(40,25,10,.5);z-index:159;
@@ -1606,8 +1583,6 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
   .date-arrow{width:36px;height:36px;flex:none}
   .today-btn{padding:7px 10px;font-size:.78rem;flex:none}
   .pr-cat{width:82px;padding:5px 7px;font-size:.7rem}
-  #schedOpen{padding:11px 6px}
-  #schedOpen .sh-txt{font-size:.68rem}
   .paper{padding:20px 14px 24px;border-radius:12px}
   .sheet-title{font-size:1.45rem}
   /* 배지 줄 — 좁은 화면에서도 한 줄에 들어가도록 여백을 조금씩 줄인다 */
@@ -1636,15 +1611,7 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
   .ap-schedule-result{padding:9px 11px;gap:8px}
   .ap-schedule-summary{width:100%}
   .ap-schedule-result-tools{width:100%;justify-content:flex-start;flex-wrap:wrap}
-  /* 상단: 제목+탭 한 줄, 아이콘 5개는 아래 줄에 고르게 */
-  .topbar-in{gap:8px;row-gap:8px}
   .brand{font-size:1.05rem;padding:3px 4px}
-  .tabs{margin-left:auto;padding:2px}
-  .tab{padding:6px 11px;font-size:.82rem}
-  .icon-group{order:3;flex:0 0 100%;width:100%;display:flex;flex-direction:row;flex-wrap:nowrap;
-    justify-content:space-between;align-items:center;gap:6px;
-    padding-top:8px;border-top:1.5px solid var(--rule)}
-  .icon-group .icon-btn{flex:1 1 0;width:auto;min-width:0;height:38px;font-size:1.08rem}
   #topbar{padding-bottom:8px}
 
   /* 포스트잇 — 손가락으로 잡기 쉽게 */
@@ -1691,13 +1658,12 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
   .task-meta .ctl{gap:0}
   .section-star .actions .mini-btn .lb{display:none}      /* 좁으면 아이콘만 */
   .section-star .actions .mini-btn{padding:7px 11px;font-size:.95rem}
-  .icon-group .icon-btn{height:34px;font-size:1rem}
   .brand{font-size:.95rem}
   .tab{padding:6px 9px;font-size:.78rem}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
-<link rel="stylesheet" href="./diary-desk.css?v=20261230.2">
+<link rel="stylesheet" href="./diary-desk.css?v=20261230.3">
 </head>
 
 <body>
@@ -1719,18 +1685,21 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
   <div id="topbar">
     <div class="topbar-in">
       <button class="brand" id="brandName" title="오늘 목록으로">📔 Daily Log</button>
-      <div class="tabs">
-        <button class="tab on" id="tabToday">목록</button>
-        <button class="tab" id="tabGoal">목표</button>
-        <button class="tab" id="tabArchive">기록</button>
-      </div>
+      <nav class="tabs" id="deskBar" aria-label="주요 메뉴">
+        <button class="tab on" id="tabToday">오늘의 생활</button>
+        <button class="tab" id="tabList">전체 목록</button>
+        <button class="tab" id="moreBtn" aria-haspopup="dialog" aria-controls="moreMenu">더보기<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"/></svg></button>
+      </nav>
       <div class="icon-group">
-        <button class="icon-btn" id="stickyBtn" title="포스트잇 — 화면에 붙여 두는 짧은 메모">💡<span class="icon-badge hidden" id="stickyCount"></span></button>
-        <button class="icon-btn" id="memoBankBtn" title="장기 메모">📌</button>
-        <button class="icon-btn" id="noteTopBtn" title="회의록·큰 메모장 추가">📋</button>
-        <button class="icon-btn" id="diaryBtn" title="오늘의 일기">㊙️</button>
-        <button class="icon-btn" id="exportBtn" title="내보내기">🖨️</button>
-        <button class="icon-btn" id="settingsBtn" title="설정">⚙️</button>
+        <button class="icon-btn" id="openPocket" title="보관함" aria-label="보관함">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="var(--tea)" d="M4 8h16v11q0 2-2 2H6q-2 0-2-2Z"/><rect x="2.5" y="3.5" width="19" height="5" rx="1.5" fill="var(--card)"/><path d="M9 12.5h6"/></svg>
+        </button>
+        <button class="icon-btn" id="openTrash" title="휴지통 · 30일" aria-label="휴지통">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="var(--blush)" d="m5 6 1 13q.2 2 2 2h8q1.8 0 2-2l1-13Z"/><path d="M3 6h18M9 6V4q0-1.5 1.5-1.5h3Q15 2.5 15 4v2m-5.5 4 .4 7m4.6-7-.4 7"/></svg>
+        </button>
+        <button class="icon-btn" id="settingsBtn" title="설정" aria-label="설정" aria-haspopup="dialog" aria-controls="settingsMenu">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="var(--tape)" d="m9.5 4 .8-2h3.4l.8 2 2 .9 2-.7 2.3 2.5-.9 2 .8 1.9 1.8.8v3l-2.2.8-.8 1.7.6 2-2.5 2-1.9-1-1.9.6-.9 1.8h-3l-.8-2-1.9-1-2 .6-2.1-2.5.9-1.9-.7-1.9-1.8-.8V10l2-.9.9-2-.6-2 2.5-2 1.9 1Z"/><circle cx="12" cy="12" r="3.6" fill="var(--card)"/></svg>
+        </button>
       </div>
     </div>
   </div>
@@ -1738,7 +1707,6 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
   <div id="todayView">
     <div id="dateNav">
       <div class="dn-side dn-left">
-        <button class="date-arrow" id="goalPeek" title="이번 주·이번 달 목표 보기">🎯</button>
         <button class="date-arrow" id="prevDay">◀</button>
       </div>
       <div class="date-chip">
@@ -1751,11 +1719,14 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
         <button class="today-btn" id="goToday">오늘</button>
       </div>
     </div>
-    <div id="goalPeekBox" class="hidden"></div>
+    <div id="goalPeekWrap" class="hidden">
+      <div id="goalPeekBox"></div>
+      <button type="button" class="mini-btn" id="foldPeek">목표 접기</button>
+    </div>
     <div id="saveState"></div>
     <button type="button" class="mini-btn" id="settingsPending" hidden>미저장 설정 · 다시 시도</button>
 
-<section id="desk" hidden><div id="deskBar"></div><div id="deskTimer" aria-live="off"></div><div id="deskMain"></div></section>
+<section id="desk" hidden><h2 id="deskSectionTitle" hidden></h2><div id="deskTimer" aria-live="off"></div><div id="deskMain"></div></section>
     <div id="sheet">
       <div class="paper">
         <div class="sheet-head" style="border-bottom-width:2px">
@@ -1843,17 +1814,17 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
         </div>
         <span id="goalCount" class="goal-count"></span>
       </div>
-<button id="deskGoals" type="button" hidden>목표 연장·종료·보관</button>
+      <div class="dx-actions">
+        <button id="goalPeek" class="dx-btn" type="button">오늘 화면에 주·월 목표 펼치기</button>
+        <button id="deskGoals" type="button" hidden>목표 연장·종료·보관</button>
+      </div>
       <div id="goalList"></div>
       <div id="ovWrap" class="hidden"></div>
     </div>
     <button id="fabGoal" title="목표 추가">＋ 목표</button>
   </div>
 
-  <button id="schedOpen" title="이 날짜의 시간표" aria-label="시간표 열기">
-  <span class="sh-arrow">‹</span><span class="sh-txt">시간표</span>
-</button>
-<div id="schedDrawer" class="hidden">
+  <div id="schedDrawer" class="hidden">
     <div id="schedBackdrop"></div>
     <aside id="schedPanel">
       <div class="sd-head">
@@ -2137,56 +2108,91 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
     </div>
   </div>
 </div>
-<div id="settingsMenu" class="hidden" style="position:fixed;inset:0;background:rgba(40,25,10,.45);z-index:155;display:flex;align-items:flex-end;justify-content:center">
-  <div class="export-card">
-    <h3>⚙ 설정</h3>
-    <div class="set-list">
-      <div class="set-sec">
-        <div class="set-grp">🎨 보기</div>
-        <button class="btn-line" type="button" id="deskSettings">새 화면·기능 설정 / 기존 목록 사용</button>
-        <button class="btn-line" id="setThemeBtn">오늘 페이지 테마</button>
-        <button class="btn-line" id="setFontBtn">손글씨 글꼴 바꾸기</button>
-      </div>
-
-      <div class="set-sec">
-        <div class="set-grp">📝 기록</div>
-        <button class="btn-line" id="setPinBtn">일기 비밀번호</button>
-        <button class="btn-line" id="linkCheck">연결된 Google 일정 확인</button>
-        <button class="btn-line" id="setCalBtn">캘린더 등록 대상</button>
-        <button class="btn-line" id="setLeaveBtn">장기 휴가·휴직 모드 : <b id="leaveModeState">끔</b></button>
-        <button class="btn-line" id="setPrivPrintBtn">인쇄·보고에 개인 용무 포함 : <b id="privPrintState">끔</b></button>
-      </div>
-
-      <div class="set-sec">
-        <div class="set-grp">🕘 되돌리기</div>
-        <button class="btn-line" id="openPocket">업무 보관함</button>
-        <button class="btn-line" id="openTrash">휴지통 · 30일</button>
-        <button class="btn-line" id="undoBtn">이 날짜 되돌리기</button>
-        <button class="btn-line" id="goalRestoreBtn">목표 되살리기</button>
-      </div>
-
-      <button class="btn-line set-more" id="setMoreBtn">⚙ 관리 · 정리 <span class="ar">▾</span></button>
-      <div id="setMoreBox" class="hidden">
-        <div class="set-sec">
-          <div class="set-grp">💾 저장 공간</div>
-          <button class="btn-line" id="storeCheckBtn">저장소 연결 확인</button>
-          <button class="btn-line" id="netStatBtn">통신량 진단</button>
-          <button class="btn-line" id="sizeStatBtn">저장 용량 진단</button>
-          <button class="btn-line hidden" id="photoFixBtn">예전 사진 정리</button>
-          <button class="btn-line" id="bakFixBtn">무거운 보관본 정리</button>
+<div id="moreMenu" class="book-menu hidden" role="dialog" aria-modal="true" aria-labelledby="moreTitle">
+  <div class="menu-sheet">
+    <header>
+      <h2 id="moreTitle">더보기</h2>
+      <button id="switchMode" data-act="mode" hidden></button>
+      <button id="moreClose" class="menu-close" aria-label="더보기 닫기">닫기</button>
+    </header>
+    <div class="menu-scroll">
+      <section>
+        <h3>계획과 업무</h3>
+        <div class="menu-grid">
+          <button id="tabGoal">목표</button>
+          <button data-act="view" data-val="projects">프로젝트</button>
+          <button data-act="view" data-val="queue">대기함</button>
+          <button id="schedOpen">시간표</button>
+          <button id="menuRest">휴식 시작</button>
+          <button data-act="urgent">돌발 업무 추가</button>
         </div>
-        <div class="set-sec">
-          <div class="set-grp">👤 다이어리</div>
-          <button class="btn-line" id="setNameBtn">이름 변경</button>
+      </section>
+      <section>
+        <h3>기록과 메모</h3>
+        <div class="menu-grid">
+          <button id="tabArchive">기록</button>
+          <button id="diaryBtn">일기와 컨디션</button>
+          <button data-act="view" data-val="find">업무·메모 찾기</button>
+          <button id="stickyBtn">포스트잇 추가<span class="icon-badge hidden" id="stickyCount"></span></button>
+          <button id="memoBankBtn">장기 메모</button>
+          <button id="noteTopBtn">회의록 추가</button>
         </div>
-        <div class="set-sec danger">
-          <div class="set-grp">⚠ 되돌릴 수 없음</div>
-          <button class="btn-line" id="delTodayBtn" style="color:var(--danger);border-color:#E4B3AA">🗑 이 날짜 내용 전체 삭제</button>
+      </section>
+      <section>
+        <h3>돌아보기와 공유</h3>
+        <div class="menu-grid">
+          <button data-act="view" data-val="brief">브리핑</button>
+          <button data-act="view" data-val="review">회고</button>
+          <button data-act="view" data-val="trend">생활 흐름</button>
+          <button data-act="view" data-val="annual">성과 정리</button>
+          <button data-act="view" data-val="handover">인수인계</button>
+          <button id="exportBtn">내보내기</button>
         </div>
-      </div>
-
-      <button class="btn-line" id="logoutBtn">🔒 잠그기 (로그아웃)</button>
-      <button class="btn-line" id="setClose" style="border-style:dashed">닫기</button>
+      </section>
+    </div>
+  </div>
+</div>
+<div id="settingsMenu" class="book-menu hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <div class="menu-sheet">
+    <header>
+      <h2 id="settingsTitle">설정</h2>
+      <button id="setClose" class="menu-close" aria-label="설정 닫기">닫기</button>
+    </header>
+    <div class="menu-scroll">
+      <details open>
+        <summary>화면과 글꼴</summary>
+        <button id="deskSettings">화면 설정<small>기본 모드와 기능 선택</small></button>
+        <button id="setThemeBtn">오늘 페이지 테마</button>
+        <button id="setFontBtn">손글씨와 크기</button>
+      </details>
+      <details>
+        <summary>캘린더와 휴직</summary>
+        <button id="setCalBtn">캘린더 등록 대상</button>
+        <button id="linkCheck">연결된 Google 일정 확인</button>
+        <button id="setLeaveBtn">장기 휴가·휴직 모드<b id="leaveModeState">끔</b></button>
+      </details>
+      <details>
+        <summary>내 정보와 잠금</summary>
+        <button id="setNameBtn">이름 변경</button>
+        <button id="setPinBtn">일기 비밀번호</button>
+        <button id="setPrivPrintBtn">인쇄·보고에 개인 용무 포함<b id="privPrintState">끔</b></button>
+        <button id="logoutBtn">잠그기 (로그아웃)</button>
+      </details>
+      <details>
+        <summary>백업과 복구</summary>
+        <button id="settingsBackup">백업</button>
+        <button id="undoBtn">이 날짜 되돌리기</button>
+        <button id="goalRestoreBtn">목표 되살리기</button>
+      </details>
+      <details>
+        <summary>저장 공간과 관리</summary>
+        <button id="storeCheckBtn">저장소 연결 확인</button>
+        <button id="netStatBtn">통신량 진단</button>
+        <button id="sizeStatBtn">저장 용량 진단</button>
+        <button id="photoFixBtn" class="hidden">예전 사진 정리</button>
+        <button id="bakFixBtn">무거운 보관본 정리</button>
+        <button id="delTodayBtn">이 날짜 내용 전체 삭제</button>
+      </details>
     </div>
   </div>
 </div>
@@ -2336,7 +2342,7 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
 <div id="themeModal" class="hidden" style="position:fixed;inset:0;background:rgba(40,25,10,.5);z-index:175;display:flex;align-items:center;justify-content:center;padding:16px">
   <div class="bk-card" style="max-width:440px">
     <h3>🎨 오늘 페이지 테마</h3>
-    <p style="text-align:center;font-size:.82rem;color:var(--ink-soft);margin:8px 0 14px">목표·기록 탭과 오늘 날짜 화면에 적용돼요<br>지난 날짜의 목록은 크림톤 그대로</p>
+    <p style="text-align:center;font-size:.82rem;color:var(--ink-soft);margin:8px 0 14px">목표·기록 화면과 오늘 날짜 화면에 적용돼요<br>지난 날짜의 목록은 크림톤 그대로</p>
     <div id="themeList"></div>
     <button class="btn-line" id="themeClose" style="margin-top:12px;border-style:dashed">닫기</button>
   </div>
@@ -2387,7 +2393,7 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
 <div id="toast"></div>
 <input type="file" id="fileInput" class="hidden">
 
-<script src="./diary-core.js?v=20261230.2"></script>
+<script src="./diary-core.js?v=20261230.3"></script>
 <div id="deskModal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="deskTitle"><div class="dx-dialog"><header><h3 id="deskTitle"></h3><button id="deskClose" class="dx-btn">닫기</button></header><div id="deskBody"></div></div></div>
 <script>
 /* ═══════════════ ① Firebase 설정 — 본인 프로젝트 값으로 교체 ═══════════════ */
@@ -4614,7 +4620,13 @@ async function startRecording(arr, btn){
 }
 
 /* ───────── 탭/기록(아카이브) ───────── */
-$('tabToday').onclick = () => {switchTab('today');window.Desk?.go('home')};
+function openMainTab(page){
+  switchTab('today');
+  window.Desk?.go(page);
+  window.scrollTo(0, 0);
+}
+$('tabToday').onclick = () => openMainTab('home');
+$('tabList').onclick = () => openMainTab('list');
 $('tabArchive').onclick = () => switchTab('archive');
 function switchTab(mode){
   if(typeof releaseStamp === 'function') releaseStamp();   /* 탭을 옮기면 시각 찍기 대상을 놓는다 */
@@ -4630,17 +4642,14 @@ function switchTab(mode){
   const goal  = (mode === 'goal');
   const arch  = (mode === false || mode === 'archive');
   if(arcDiary && !arch){ arcDiary = false; $('arcLockBtn').classList.add('hidden'); if(!openingDiary) armLock(); }
-  $('tabToday').classList.toggle('on', today);
-  $('tabArchive').classList.toggle('on', arch);
-  $('tabGoal').classList.toggle('on', goal);
   $('todayView').classList.toggle('hidden', !today);
   $('dateNav').classList.toggle('hidden', !today);
   $('archiveView').classList.toggle('hidden', !arch);
   $('goalView').classList.toggle('hidden', !goal);
   $('fabCat').classList.toggle('hidden', !today);
-  $('schedOpen').classList.toggle('hidden', !today);
   $('fabGoal').classList.toggle('hidden', !goal);
   applyTheme();
+  window.Desk?.syncTabs();
   if(arch){ arcYear = +curDate.slice(0,4); arcMonth = curDate.slice(5,7); refreshArchive(); }
   if(goal){ if(!goalKey) goalKey = yearKey(curDate); renderGoals(); }
   if(today && peekOpen) renderPeek();
@@ -6170,7 +6179,7 @@ async function restoreRest(){
       title:'☕ 휴식이 켜진 채였어요',
       desc:`${restClock(saved.s)}부터 ${restMinText(gone/60000)} 동안 휴식이 켜져 있었어요.\n` +
            `끄는 걸 깜빡했다면 버리고, 실제로 쉰 시간이 있다면 기록한 뒤\n` +
-           `기록 탭 › ☕ 휴식 기록에서 시각을 고치면 됩니다.`,
+           `더보기 › 기록 › 휴식에서 시각을 고칠 수 있어요.`,
       options:[{value:'drop', label:'버리기', kind:'cancel'},
                {value:'keep', label:'기록하기', kind:'primary'}]
     });
@@ -6180,6 +6189,7 @@ async function restoreRest(){
   beginRest(saved.s);
 }
 
+$('menuRest').onclick = () => $('fabRest').click();
 $('fabRest').onclick = async () => { if(restStart) await endRest(false); else if(!window.Desk||Desk.pause('rest'))beginRest(); };
 $('restVeil').onclick = () => toast('휴식 중이에요 — 왼쪽 아래 ☕ 버튼을 눌러 끝내세요');
 /* 가림막이 손가락은 막지만 키보드 초점까지 막지는 못한다 — 들어오는 초점을 되돌린다 */
@@ -9146,18 +9156,57 @@ $('doneLibOpenDay').onclick = async () => {
 };
 
 /* ═══════════════ ⚙ 설정: 당일 전체 삭제 · 일기 비밀번호 ═══════════════ */
-$('settingsBtn').onclick = () => {
-  refreshPhotoFixBtn();                       /* 치울 사진이 남아 있을 때만 정리 버튼을 보여 준다 */
-  $('setMoreBox').classList.add('hidden');    /* 관리 묶음은 늘 접힌 채로 연다 */
-  $('setMoreBtn').classList.remove('open');
-  $('settingsMenu').classList.remove('hidden');
+/* 두 메뉴는 같은 열기·닫기 동작과 키보드 이동 규칙을 사용한다. */
+function bindBookMenu(triggerId, menuId, closeId, prepare){
+  const trigger = $(triggerId), menu = $(menuId), close = $(closeId);
+  function dismiss(){
+    menu.classList.add('hidden');
+    trigger.focus({preventScroll:true});
+  }
+  trigger.onclick = () => {
+    prepare();
+    menu.classList.remove('hidden');
+    menu.querySelector('.menu-scroll').scrollTop = 0;
+    close.focus({preventScroll:true});
+  };
+  close.onclick = dismiss;
+  menu.addEventListener('click', ev => {
+    if(ev.target === menu) dismiss();
+    if(menuId !== 'moreMenu' || menu.classList.contains('hidden')) return;
+    const button = ev.target.closest('button');
+    if(!button || button === close || button.disabled) return;
+    dismiss();
+    if(button.id === 'tabGoal' || button.id === 'tabArchive') window.scrollTo(0,0);
+  }, true);
+  document.addEventListener('keydown', ev => {
+    if(menu.classList.contains('hidden') || topOverlay() !== menu) return;
+    if(ev.key === 'Escape'){
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      dismiss();
+    }else if(ev.key === 'Tab'){
+      const nodes = [...menu.querySelectorAll('button:not(:disabled),summary')].filter(n => n.getClientRects().length);
+      const first = nodes[0], last = nodes[nodes.length-1];
+      if(first && document.activeElement === (ev.shiftKey ? first : last)){
+        ev.preventDefault();
+        (ev.shiftKey ? last : first).focus();
+      }
+    }
+  });
+}
+bindBookMenu('moreBtn','moreMenu','moreClose', () => {
+  $('schedOpen').disabled = !dayReady;
+  $('menuRest').disabled = $('fabRest').disabled;
+  window.Desk?.prepareMore();
+});
+bindBookMenu('settingsBtn','settingsMenu','setClose', () => {
+  refreshPhotoFixBtn();
+  $('settingsMenu').querySelectorAll('details').forEach((group,i) => group.open = i === 0);
+});
+$('settingsBackup').onclick = () => {
+  $('settingsMenu').classList.add('hidden');
+  $('backupBtn').click();
 };
-$('setMoreBtn').onclick = () => {
-  const open = $('setMoreBox').classList.toggle('hidden');
-  $('setMoreBtn').classList.toggle('open', !open);
-};
-$('setClose').onclick = () => $('settingsMenu').classList.add('hidden');
-$('settingsMenu').addEventListener('click', e => { if(e.target.id==='settingsMenu') $('settingsMenu').classList.add('hidden'); });
 
 $('setLeaveBtn').onclick = async () => {
   $('settingsMenu').classList.add('hidden');
@@ -9352,10 +9401,11 @@ function openDiaryPage(back){
   day.diary = normDiary(day.diary);
   ['todayView','goalView','archiveView'].forEach(id => $(id).classList.add('hidden'));
   $('dateNav').classList.add('hidden');
-  ['fabCat','fabGoal','schedOpen'].forEach(id => { const e=$(id); if(e) e.classList.add('hidden'); });
+  ['fabCat','fabGoal'].forEach(id => { const e=$(id); if(e) e.classList.add('hidden'); });
   $('fabStamp').classList.remove('hidden');      /* 🕒 시각 찍기는 일기에서도 쓴다 — 절대 숨기지 않는다 */
   document.body.classList.add('diary-page');     /* 아래 도구 띠에 가리지 않게 버튼을 올린다 */
   $('diaryView').classList.remove('hidden');
+  window.Desk?.syncTabs();
   $('dvTools').classList.remove('hidden');
   applyTheme();
   renderDiaryHead();
@@ -11131,7 +11181,7 @@ async function saveGoals(){
     try{ const t = await db.ref(`diaries/${USER.uid}/goalsTs`).get(); serverTs = t.exists()? +t.val()||0 : 0; }catch(e){}
     if(serverTs && goalsTsSeen && serverTs > goalsTsSeen){
       goalDirty = true;
-      toast('다른 기기에서 목표를 고쳤어요 — 목표 탭을 다시 열어 확인해 주세요');
+      toast('다른 기기에서 목표를 고쳤어요 — 더보기에서 목표를 다시 열어 확인해 주세요');
       return;
     }
     try{ const cur = await db.ref(`diaries/${USER.uid}/goals`).get();
@@ -11431,13 +11481,19 @@ $('fabGoal').onclick = () => {
   if(inp){ inp.scrollIntoView({behavior:'smooth', block:'center'}); inp.focus(); }
 };
 
-/* 목록 탭의 🎯 버튼 — 이번 주·이번 달 목표 펼쳐보기 */
+/* 목표 화면에서 오늘 화면으로 가져오고, 펼친 자리에서 접는다. */
 let peekOpen = false;
 $('goalPeek').onclick = () => {
-  peekOpen = !peekOpen;
-  $('goalPeekBox').classList.toggle('hidden', !peekOpen);
-  if(peekOpen) renderPeek();
+  openMainTab('home');
+  peekOpen = true;
+  $('goalPeekWrap').classList.remove('hidden');
+  renderPeek();
 };
+function foldPeek(){
+  peekOpen = false;
+  $('goalPeekWrap').classList.add('hidden');
+}
+$('foldPeek').onclick = foldPeek;
 function renderPeek(){
   window.Desk?.peekLoad();
   const wk = goalsOf('week', weekKey(curDate)).filter(g=>!g.stopped && !g.archive && (g.text||'').trim());
@@ -12520,7 +12576,7 @@ $('brandName').onclick = () => {
 
 /* 지금 떠 있는 창이 있으면 하나 닫고 true 반환 */
 const OVERLAYS = ['paperPick','confirmModal','deskModal','askModal','dexProgModal','stampTimeModal','perModal','delayModal','doneCatNoteModal','doneLibModal','diaryExpMenu','undoModal','aiModal','evtModal','vacModal','evModal','bankModal','diaryModal',
-                  'fontModal','themeModal','backupModal','settingsMenu','exportMenu','lightbox'];
+                  'fontModal','themeModal','backupModal','settingsMenu','moreMenu','exportMenu','lightbox'];
 function topOverlay(){
   for(const id of OVERLAYS){
     const el = $(id);
@@ -12545,7 +12601,7 @@ function closeOneOverlay(){
     /* 닫기 버튼이 있으면 그 동작을 그대로(저장 등) 태움 */
     const closer = {deskModal:'deskClose',askModal:'askCancel', stampTimeModal:'stampPickCancel', evtModal:'evtClose', vacModal:'vacClose', evModal:'evClose',
       bankModal:'bankClose', diaryModal:'diaryClose', doneCatNoteModal:'doneCatNoteClose', doneLibModal:'doneLibClose', fontModal:'fontClose', themeModal:'themeClose',
-      backupModal:'bkCancel', settingsMenu:'setClose', exportMenu:'expClose',
+      backupModal:'bkCancel', settingsMenu:'setClose', moreMenu:'moreClose', exportMenu:'expClose',
       diaryExpMenu:'dexClose', undoModal:'undoClose', aiModal:'aiClose', delayModal:'delayClose', perModal:'perClose'}[el.id];
     if(closer && $(closer)) $(closer).click();
     else el.classList.add('hidden');
@@ -12564,12 +12620,11 @@ window.addEventListener('popstate', () => {
 
   if(closeOneOverlay()) return;              // ① 열린 창 닫기
   if(dvOpen){ closeDiaryPage(); return; }    // ①-2 일기 페이지 접기 (저장하고 돌아감)
+  if(peekOpen && !$('todayView').classList.contains('hidden')){ foldPeek(); return; }
   if(window.Desk?.back())return;
   if(prioMode){ prioMode = false;            // ② 우선순위 → 일반 목록
     try{ localStorage.setItem('prioMode','0'); }catch(e){}
     renderCats(); renderInbox(); renderPriv(); return; }
-  if(peekOpen){ peekOpen = false;            // ③ 목표 펼침 닫기
-    $('goalPeekBox').classList.add('hidden'); return; }
   if(arcDelay && !$('archiveView').classList.contains('hidden')){ arcDelay=false; refreshArchive(); return; }
   if(arcRest && !$('archiveView').classList.contains('hidden')){ arcRest=false; refreshArchive(); return; }
   if(arcDone && !$('archiveView').classList.contains('hidden')){ arcDone=false; searchQ=''; $('searchIn').value=''; refreshArchive(); return; }
@@ -12974,9 +13029,9 @@ function ovAddGoal(){
   if(el){ el.scrollIntoView({behavior:'smooth', block:'center'}); el.focus(); }
 }
 </script>
-<script src="./diary-desk.js?v=20261230.2"></script>
-<script src="./diary-links.js?v=20261230.2"></script>
-<script src="./diary-pocket.js?v=20261230.2"></script>
-<script src="./diary-paper.js?v=20261230.2"></script>
+<script src="./diary-desk.js?v=20261230.3"></script>
+<script src="./diary-links.js?v=20261230.3"></script>
+<script src="./diary-pocket.js?v=20261230.3"></script>
+<script src="./diary-paper.js?v=20261230.3"></script>
 </body>
 </html>

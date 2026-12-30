@@ -58,7 +58,6 @@
     refreshId = 0,
     carryResolve = null;
   const section = $('desk'),
-    bar = $('deskBar'),
     content = $('deskMain'),
     modal = $('deskModal'),
     body = $('deskBody');
@@ -262,36 +261,55 @@
     modal.querySelector('.dx-dialog').scrollTop = 0;
     $('deskClose').focus({ preventScroll: true });
   }
+  function featureGroup(label, numbers) {
+    return `<details><summary>${label}</summary><div class="dx-grid">${numbers
+      .map(
+        (n) =>
+          `<label class="dx-check"><input type="checkbox" name="features" value="${n}" ${prefs.off.includes(n) ? '' : 'checked'}>${names[n]}</label>`,
+      )
+      .join('')}</div></details>`;
+  }
   function settings() {
     $('settingsMenu').classList.add('hidden');
     show(
-      '화면과 기능 설정',
+      '화면 설정',
       `<form id="dx-pref"><div class="dx-stack">
   <label class="dx-check"><input id="dx-classic" type="checkbox" ${prefs.classic ? 'checked' : ''}>기존 목록 중심으로 사용</label>
-  ${hint('이 기기에서 추가 화면을 감춥니다. 작성한 기록은 그대로 남습니다.')}
-  <label>기본 화면<select id="dx-mode">${[
+  ${hint('이 기기에서만 추가 화면을 감춥니다. 작성한 기록은 그대로 남습니다.')}
+  <label>기본 모드<select id="dx-mode">${[
     ['auto', '휴직 기간에 생활 모드'],
     ['life', '개인생활'],
     ['work', '업무'],
   ]
     .map(([k, v]) => opt(k, v, k === prefs.mode))
     .join('')}</select></label>
+  <details id="dayPlan"><summary>하루 시간과 캘린더</summary>
   <div class="dx-grid">${field('start', '하루 시작', prefs.start, 'time', 'required') + field('end', '하루 종료', prefs.end, 'time', 'required') + field('buffer', '식사와 예비시간(분)', prefs.buffer, 'number', 'min="0" max="1440" required')}</div>
   <label class="dx-check"><input type="checkbox" id="dx-calendar" ${prefs.calendar ? 'checked' : ''}>Google Calendar 일정도 읽어 가용시간에 반영</label>
   ${hint('업무 모드에서는 업무 일정, 생활 모드에서는 가족 일정을 읽습니다. 일정은 이 화면에서 수정하지 않습니다.')}
-  <h3>사용할 기능</h3><div class="dx-grid">${Object.entries(names)
-    .map(
-      ([n, s]) =>
-        `<label class="dx-check"><input type="checkbox" name="features" value="${n}" ${prefs.off.includes(+n) ? '' : 'checked'}>${s}</label>`,
-    )
-    .join('')}</div>
-  ${hint('중복 방지, 저장 확인, 개인 일기 잠금은 계속 적용됩니다. 설정은 기기별로 저장됩니다.')}
+  </details>
+  ${featureGroup('오늘 화면과 생활', [1, 10, 11, 8, 9, 19, 20])}
+  ${featureGroup('업무와 시간 관리', [2, 3, 4, 5, 6, 7])}
+  ${featureGroup('협업과 자료 정리', [14, 15, 16, 17])}
+  ${hint('기능 선택은 이 기기에 저장됩니다. 중복 방지, 저장 확인과 일기 잠금은 항상 적용됩니다.')}
   <button class="dx-btn strong" type="submit">적용</button></div></form>`,
       'settings',
     );
+    $('dx-pref').addEventListener(
+      'invalid',
+      (ev) => {
+        const group = ev.target.closest('details');
+        if (group) group.open = true;
+      },
+      true,
+    );
     $('dx-pref').onsubmit = (ev) => {
       ev.preventDefault();
-      if (value('start') >= value('end')) return toast('종료가 시작보다 늦어야 합니다');
+      if (value('start') >= value('end')) {
+        $('dayPlan').open = true;
+        $('dx-end').focus();
+        return toast('종료가 시작보다 늦어야 합니다');
+      }
       const v = {
         mode: value('mode'),
         start: value('start'),
@@ -325,7 +343,6 @@
     timer = null;
     Object.keys(yearCache).forEach((y) => delete yearCache[y]);
     close();
-    bar.replaceChildren();
     content.replaceChildren();
     $('deskTimer').replaceChildren();
     section.hidden = true;
@@ -401,7 +418,7 @@
   }
   const features = () =>
     [
-      ['home', personal() ? '오늘의 생활' : '오늘', 1],
+      ['home', personal() ? '오늘의 생활' : '오늘의 업무', 1],
       ['list', '전체 목록', 0],
       ['queue', '대기함', 4],
       ['projects', '프로젝트', 5],
@@ -412,20 +429,49 @@
       ['annual', '성과 정리', 16],
       ['handover', '인수인계', 17],
     ].filter(([k, l, n]) => (!n || on(n)) && (!personal() || !['annual', 'handover'].includes(k)));
+  function syncTabs() {
+    const today = !$('todayView').classList.contains('hidden');
+    const active = today && ['home', 'list'].includes(view) ? view : 'more';
+    const home = features().find(([key]) => key === 'home');
+    $('tabToday').hidden = !home;
+    if (home) $('tabToday').textContent = home[1];
+    for (const [id, key] of [
+      ['tabToday', 'home'],
+      ['tabList', 'list'],
+      ['moreBtn', 'more'],
+    ]) {
+      const b = $(id);
+      b.classList.toggle('on', key === active);
+      if (key === active) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    }
+  }
+  function prepareMore() {
+    const available = new Set(features().map(([key]) => key));
+    const ready = !!owner && dayReady;
+    const mode = $('switchMode');
+    mode.hidden = !ready || !on(10);
+    mode.textContent = personal() ? '업무 모드로 전환' : '생활 모드로 전환';
+    $('moreMenu').querySelector('[data-act=urgent]').hidden = !ready || personal() || !on(2);
+    for (const b of $('moreMenu').querySelectorAll('[data-act=view]')) {
+      b.hidden = !ready || !available.has(b.dataset.val);
+      b.classList.toggle('on', !$('todayView').classList.contains('hidden') && view === b.dataset.val);
+    }
+    for (const [id, page] of [
+      ['tabGoal', 'goalView'],
+      ['tabArchive', 'archiveView'],
+      ['diaryBtn', 'diaryView'],
+    ])
+      $(id).classList.toggle('on', !$(page).classList.contains('hidden'));
+  }
   function nav() {
     section.dataset.page = view;
     section.dataset.today = curDate === todayStr() ? 'yes' : 'no';
-    const primary = ['home', 'list', 'queue', 'projects', 'find', 'review'];
-    const menu = features();
-    const extra = menu.filter(([key]) => !primary.includes(key));
-    bar.innerHTML = `<div class="dx-nav">${menu
-      .filter(([k]) => primary.includes(k))
-      .map(([k, l]) => btn('view', l, k, k === view ? 'active' : ''))
-      .join(
-        '',
-      )}${btn('more', '더보기 ▾', '', extra.some(([k]) => k === view) ? 'active' : '')}</div><div class="dx-actions">${on(10) ? btn('mode', personal() ? '생활 모드' : '업무 모드', '', 'mode') : ''}${btn('drawers', '보관함') + btn('trashbox', '휴지통') + btn('settings', '화면 설정')}</div>`;
+    syncTabs();
+    const title = $('deskSectionTitle');
+    title.hidden = view === 'home' || view === 'list';
+    title.textContent = title.hidden ? '' : features().find(([key]) => key === view)?.[1] || '';
     document.body.classList.toggle('dx-sheetless', !prefs.classic && view !== 'list');
-    $('tabToday').textContent = prefs.classic ? '목록' : '오늘';
     $('fabCat').title = view === 'list' || prefs.classic ? '업무 카테고리 추가' : '할 일 추가';
     $('fabCat').querySelector('.fl').textContent = view === 'list' || prefs.classic ? '업무' : '추가';
     tick();
@@ -658,8 +704,7 @@
       ? hint('확인일이 되면 오늘 화면으로 돌아옵니다. 항목을 눌러 상태를 바꿀 수 있습니다.')
       : `<div class="dx-hero"><div class="dx-kicker"><span>${mark}</span> ${+curDate.slice(5, 7)}월 ${+curDate.slice(-2)}일 ${DOW[new Date(curDate + 'T12:00:00').getDay()]}요일</div><div class="paper-illust" aria-hidden="true">${window.PaperPick?.drawing(now) || ''}</div><h2>${focus}</h2>
     ${top.map((x, i) => taskLineHtml(x, false, i, bins[ids.find((k) => getRows(k).includes(x))])).join('') || hint(!now ? '이날의 계획을 적어 둘 수 있어요.' : personal() ? '오늘은 어떤 하루를 보내고 싶으세요?' : '가장 먼저 하고 싶은 일부터 한 줄 적어 보세요.')}
-    <div class="dx-actions">${btn('add', personal() ? '+ 개인 용무' : '+ 업무', '', 'strong') + (!personal() ? btn('carry', '미완료 가져오기') : btn('diary', '일기와 컨디션'))}
-    ${!personal() && on(2) ? btn('urgent', '+ 돌발 업무') : ''}${on(19) ? btn('view', '브리핑', 'brief') : ''}</div></div>`;
+    <div class="dx-actions">${btn('add', personal() ? '+ 개인 용무' : '+ 업무', '', 'strong') + (!personal() ? btn('carry', '미완료 가져오기') : btn('diary', '일기와 컨디션'))}</div></div>`;
     let bodyHtml = ids
       .map((k) => {
         const xs = getRows(k).filter((x) => q || !top.includes(x));
@@ -706,7 +751,6 @@
         '나를 위한 시간',
         line('기록한 휴식', fmt(sum(rs, (r) => (r.e - r.s) / 60000))) +
           hint('가족과의 시간, 개인 프로젝트, 오늘 기억하고 싶은 일을 남겨 보세요.') +
-          btn('diary', '잠금 일기 열기') +
           btn('rest', '휴식 시작'),
         'dx-self',
       );
@@ -1520,28 +1564,6 @@
     if (el && el !== $('sheet')) flashHit(el);
   }
   async function dispatch(a, v, node) {
-    if (a === 'more')
-      return show(
-        '다이어리 펼치기',
-        '<div class="dx-grid">' +
-          features()
-            .map(([k, l]) => btn('jump', l, k, k === view ? 'active' : ''))
-            .join('') +
-          btn('drawers', '보관함') +
-          btn('trashbox', '휴지통') +
-          btn('links', 'Google 일정 확인') +
-          '</div>',
-        'navigation',
-      );
-    if (a === 'jump') {
-      close();
-      return go(v);
-    }
-    if (a === 'links') {
-      close();
-      return DiaryLinks.check(true);
-    }
-    if (a === 'drawers' || a === 'trashbox') return Pocket.open(a === 'drawers' ? 'saved' : 'trash');
     if (a === 'store' || a === 'discard') {
       const form = $('dx-editor');
       if (form && form.dataset.edited) return toast('변경한 내용을 먼저 저장한 뒤 옮겨 주세요.');
@@ -1550,18 +1572,20 @@
       return Pocket.move([row.t], a === 'store' ? 'saved' : 'trash');
     }
     const x = current(v);
+    if (node.closest('#moreMenu') && (a === 'view' || a === 'mode')) window.scrollTo(0, 0);
     if (a === 'view') {
       if ($('todayView').classList.contains('hidden')) switchTab('today');
       return go(v);
     }
     if (a === 'mode') {
-      prefs.mode = personal() ? 'work' : 'life';
-      set('prefs', prefs);
+      const next = { ...prefs, mode: personal() ? 'work' : 'life' };
+      if (!set('prefs', next)) return;
+      if ($('todayView').classList.contains('hidden')) switchTab('today');
+      prefs = next;
       stamp = '';
       activate();
       return;
     }
-    if (a === 'settings') return settings();
     if (a === 'add' || a === 'urgent') return add(a === 'urgent');
     if (a === 'carry') return $('carryBtn').click();
     if (a === 'rest') return $('fabRest').click();
@@ -1714,7 +1738,7 @@
       toast('작업을 완료하지 못했습니다. 저장 상태를 확인해 주세요.');
     });
   }
-  [section, body].forEach((node) => node.addEventListener('click', action));
+  [section, body, $('moreMenu')].forEach((node) => node.addEventListener('click', action));
   $('deskClose').onclick = close;
   $('deskSettings').onclick = settings;
   $('deskGoals').onclick = manageGoals;
@@ -1750,24 +1774,20 @@
     box.hidden = !on(11);
     $('arcDoneBtn').classList.toggle('hidden', on(11));
     if (box.hidden) return;
-    box.innerHTML =
-      ['날짜별', '완료 업무', '지연', '휴식']
-        .map((l, i) =>
-          btn(
-            'arc',
-            l,
-            '' + i,
-            !arcDiary && i === (arcDone ? 1 : arcDelay ? 2 : arcRest ? 3 : 0) ? 'active' : '',
-          ),
-        )
-        .join('') +
-      (on(9) ? btn('view', '회고', 'review') : '') +
-      btn('view', '통합 검색', 'find');
+    box.innerHTML = ['날짜별', '완료 업무', '지연', '휴식']
+      .map((l, i) =>
+        btn(
+          'arc',
+          l,
+          '' + i,
+          !arcDiary && i === (arcDone ? 1 : arcDelay ? 2 : arcRest ? 3 : 0) ? 'active' : '',
+        ),
+      )
+      .join('');
   }
   $('deskArchive').onclick = (ev) => {
     const b = ev.target.closest('[data-act]');
     if (!b) return;
-    if (b.dataset.act === 'view') return action(ev);
     const n = +b.dataset.val;
     arcDone = n === 1;
     arcDelay = n === 2;
@@ -1907,6 +1927,8 @@
   });
   setInterval(tick, 1000);
   window.Desk = {
+    syncTabs,
+    prepareMore,
     show,
     original,
     refreshCalendar: () => calendar(true),
