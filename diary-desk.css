@@ -1885,3 +1885,151 @@ body:has(
     width: 25px;
   }
 }
+
+/* Project dates and category copies */
+.project-nav {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 auto;
+  width: min(100%, 500px);
+}
+.project-nav .dx-btn:not(.project-period) {
+  font-size: 22px;
+  padding: 0;
+  flex: 0 0 39px;
+  line-height: 1;
+}
+.project-period {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+}
+.project-period span,
+#dx-copy-count {
+  color: var(--pencil);
+}
+#dx-project-period .dx-actions button {
+  flex: 1 0 auto;
+}
+#dx-period-error {
+  margin: 0;
+  color: var(--danger, var(--accent-deep));
+}
+.cn-bar {
+  flex-wrap: wrap;
+}
+.cn-bar .cn-copy {
+  background: var(--tea);
+  color: var(--leaf);
+  border-color: color-mix(in srgb, var(--leaf) 32%, transparent);
+}
+#dx-category-copy {
+  gap: 10px;
+}
+#dx-category-copy .dx-tip {
+  margin: 3px 0;
+}
+.dx-copy-select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 14px;
+}
+.dx-copy-list {
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+  align-content: start;
+  display: grid;
+  gap: 7px;
+}
+.dx-copy-list .dx-check {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 10px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+}
+.dx-copy-list label:has(input:checked) {
+  background: var(--tea);
+}
+.dx-copy-list small {
+  color: var(--pen);
+}
+#dx-category-copy button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+#dx-category-copy button[type='submit'] {
+  position: sticky;
+  bottom: 0;
+  box-shadow:
+    0 16px 0 16px var(--card),
+    0 0 0 6px var(--card);
+}
+@media (min-height: 540px) {
+  .dx-dialog:has(#dx-category-copy) {
+    display: flex;
+    flex-direction: column;
+  }
+  .dx-dialog:has(#dx-category-copy) #deskBody {
+    min-height: 0;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  #dx-category-copy {
+    grid-template-rows: auto auto minmax(105px, 1fr) auto auto;
+  }
+  .dx-copy-list {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 3px;
+  }
+  #dx-category-copy button[type='submit'] {
+    position: static;
+    box-shadow: none;
+  }
+}
+@media (max-width: 570px) {
+  .project-nav {
+    gap: 4px;
+    width: min(100%, 350px);
+  }
+  .cn-bar {
+    gap: 4px;
+  }
+  .cn-bar .mini-btn {
+    padding: 7px 5px;
+  }
+  .project-period {
+    gap: 2px;
+    display: grid;
+    padding: 6px;
+    font-size: 13px;
+  }
+  .project-nav .dx-btn:not(.project-period) {
+    flex-basis: 34px;
+  }
+}
+@media (max-width: 340px) {
+  .project-period {
+    font-size: 12px;
+    padding-inline: 3px;
+  }
+}
+@media print {
+  .cn-bar,
+  .project-nav button:not(.project-period),
+  .project-period span {
+    display: none !important;
+  }
+}

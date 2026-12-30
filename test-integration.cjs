@@ -693,6 +693,186 @@ async function view(v) {
   assert.equal(run('curDate'), ds);
   console.log('OK date and select controls');
 
+  // Selected project period, including the two endpoints and excluding old carried entries.
+  const sampleMonth = root + '2024/02';
+  data[sampleMonth] = Object.fromEntries(
+    ['12', '13', '14', '15'].map((dd) => [
+      dd,
+      {
+        cats: [
+          {
+            id: 'old-' + dd,
+            origin: 'project-A',
+            name: '과거 프로젝트',
+            tasks: [
+              {
+                id: 'old-task-' + dd,
+                text: '범위 확인 ' + dd,
+                plus: { log: [{ id: 'ref', date: '2024-01-01', note: '기간 밖 기록' }] },
+              },
+            ],
+          },
+        ],
+      },
+    ]),
+  );
+  await view('projects');
+  const periodText = () => d.querySelector('.project-period b').textContent;
+  assert.equal(periodText(), w.DiaryCore.period(ds, 'month').join(' – '));
+  click('.project-period');
+  click('[data-scope=week]');
+  assert.equal(el('dx-projectFrom').value, w.DiaryCore.period(ds, 'week')[0]);
+  input('dx-projectFrom', '2024-02-13');
+  input('dx-projectTo', '2024-02-12');
+  submit('dx-project-period');
+  assert(!el('dx-period-error').hidden);
+  input('dx-projectTo', '2024-02-14');
+  submit('dx-project-period');
+  await wait();
+  assert.equal(periodText(), '2024-02-13 – 2024-02-14');
+  assert(text().includes('범위 확인 13') && text().includes('범위 확인 14'));
+  assert(
+    !text().includes('범위 확인 12') && !text().includes('범위 확인 15') && !text().includes('기간 밖 기록'),
+  );
+  click('.project-nav [data-act=prev]');
+  await wait();
+  assert.equal(periodText(), '2024-02-11 – 2024-02-12');
+  click('.project-nav [data-act=next]');
+  await wait();
+  click('[data-act=project]');
+  await wait();
+  assert.equal(periodText(), '2024-02-13 – 2024-02-14');
+  await view('home');
+  await view('projects');
+  assert.equal(periodText(), '2024-02-13 – 2024-02-14');
+  console.log('OK project window, boundary filtering, period navigation and preference');
+
+  await run('flushSave()');
+  const oldPath = root + prior.replaceAll('-', '/');
+  const oldDay = {
+    cats: [
+      {
+        id: 'cat-before',
+        origin: 'template',
+        name: '복사 테스트',
+        note: '카테고리 원본',
+        weekGoal: 'oldGoal',
+        color: 3,
+        tasks: [
+          {
+            id: 'oldA',
+            text: '완료 업무',
+            note: '퀵메모',
+            done: true,
+            status: 'done',
+            completedAt: 123,
+            doneAt: prior,
+            due: prior,
+            timeDay: prior,
+            time: '08:15',
+            dur: 120,
+            alarm: 60,
+            goal: 'oldGoal',
+            deadline: prior,
+            gcalId: 'only-existing',
+            gcalSig: 'before',
+            gcalCalendar: 'work',
+            files: [{ name: 'no' }],
+            plus: {
+              route: 'closed',
+              review: ds,
+              next: '다음 행동',
+              calAttempt: 'retry',
+              meeting: { id: 'meeting' },
+            },
+            delayHistory: [
+              { id: 'r1', date: prior, kind: 'progress', actualDuration: 40, reasonDetail: '진척 내용' },
+            ],
+          },
+          { id: 'oldB', text: '미완료 업무', note: '나중에 선택', status: 'doing' },
+          { id: 'blank', text: '' },
+        ],
+      },
+    ],
+  };
+  data[oldPath] = structuredClone(oldDay);
+  const beforeCopies = structuredClone(data[path]),
+    calendarCounts = [posts.length, changes.length];
+  const sourceList = async () => {
+    await run('loadDay(DiaryCore.shift(todayStr(),-1))');
+    await w.Desk.go('list');
+    click('#catList .cat-note-btn');
+    assert.equal(d.querySelector('#catList .cn-bar button:last-child').textContent, '복사');
+    click('#catList .cn-copy');
+    assert.equal(d.querySelectorAll('#dx-category-copy [name=task]:checked').length, 2);
+  };
+  await sourceList();
+  click('#deskClose');
+  assert.equal(run('curDate'), prior);
+  assert.deepEqual(data[path], beforeCopies);
+  click('#catList .cn-copy');
+  click('#dx-copy-all');
+  assert(d.querySelector('#dx-category-copy button[type=submit]').disabled);
+  click('#dx-category-copy input[value="0"]');
+  assert(el('dx-copy-all').indeterminate);
+  submit('dx-category-copy');
+  await wait(350);
+  assert.equal(run('curDate'), ds);
+  assert.equal(el('desk').dataset.page, 'list', el('toast').textContent);
+  const copiedCat = () => data[path].cats.find((c) => c.origin === 'template');
+  assert(copiedCat(), el('toast').textContent);
+  assert.equal(copiedCat().name, '복사 테스트');
+  assert.equal(copiedCat().color, 3);
+  assert(!copiedCat().weekGoal && !copiedCat().note);
+  assert.equal(copiedCat().tasks.length, 1);
+  const copied = copiedCat().tasks[0];
+  assert.equal(copied.note, '퀵메모');
+  assert.equal(copied.plus.next, '다음 행동');
+  assert.equal(copied.plus.log[0].note, '진척 내용');
+  assert.equal(copied.status, 'wait');
+  assert(copied.id !== 'oldA');
+  for (const k of [
+    'done',
+    'doneAt',
+    'completedAt',
+    'origin',
+    'gcalId',
+    'gcalCalendar',
+    'gcalSig',
+    'deadline',
+    'timeDay',
+    'due',
+    'time',
+    'goal',
+  ])
+    assert(!copied[k], k);
+  assert(!copied.plus.review && !copied.plus.meeting && !copied.plus.calAttempt && !copied.plus.route);
+  assert(!copied.files.length && !copied.delayHistory.length);
+  assert.equal(copied.dur, 60);
+  assert.equal(copied.alarm, 10);
+  await w.Desk.edit(row(copied.id));
+  assert(d.querySelector('[data-tid="' + copied.id + '"] .task-history').textContent.includes('진척 내용'));
+  assert.equal(w.DiaryCore.logs([row(copied.id)], ds, ds).minutes, 0);
+  await sourceList();
+  submit('dx-category-copy');
+  await wait(350);
+  assert.equal(copiedCat().tasks.length, 2);
+  assert.equal(copiedCat().tasks[1].text, '미완료 업무');
+  assert.equal(copiedCat().tasks[1].status, 'wait');
+  assert.equal(data[path].cats.filter((c) => c.origin === 'template').length, 1);
+  assert.deepEqual(data[oldPath], oldDay);
+  assert.deepEqual([posts.length, changes.length], calendarCounts);
+  assert.deepEqual(data[path].cats.slice(0, -1), beforeCopies.cats);
+  w.carryFromWorkDay({ data: w.normalize(oldDay) }, { moved: 0, skipped: 0, carriedNotes: 0 });
+  assert.equal(w.Desk.live(true).filter((x) => x.c?.origin === 'template').length, 2);
+  const progressBtn = [...d.querySelectorAll('[data-cid="' + copiedCat().id + '"] .cn-bar button')].find(
+    (b) => b.textContent === '진행 현황',
+  );
+  progressBtn.click();
+  await wait();
+  assert.equal(periodText(), w.DiaryCore.period(ds, 'month').join(' – '));
+  assert(text().includes('복사 테스트'));
+  console.log('OK selective copy to today, independent progress, original, merge and carry deduplication');
   await auth.cb(null);
   assert(el('desk').hidden);
   assert.equal(errors.length, 0);

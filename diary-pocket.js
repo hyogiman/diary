@@ -392,6 +392,53 @@
       DiaryLinks.check();
     }
   }
+  // Read and confirm today's existing sheet before appending. Nothing is moved out of the source.
+  async function copyToToday(category, tasks, sourceDate) {
+    if (busy || !USER || !dayReady || curDate !== sourceDate || !tasks.length) return;
+    const target = todayStr(),
+      user = USER;
+    if (sourceDate !== target) {
+      await loadDay(target);
+      if (user !== USER || !dayReady || curDate !== target)
+        return toast('오늘 일지를 열지 못해 복사하지 않았어요.');
+    }
+    const result = await guard(async (check) => {
+      await prepare('day', check);
+      if (curDate !== target || target !== todayStr()) fail('날짜가 바뀌었어요. 다시 선택해 주세요.');
+      const next = copy(day);
+      const seen = new Set();
+      for (const t of list('day')) {
+        if (sourceDate !== target) seen.add(line(t));
+        if (t.plus?.copiedFrom) seen.add(t.plus.copiedFrom);
+      }
+      const additions = tasks.filter((t) => {
+        if (seen.has(t.plus.copiedFrom)) return false;
+        seen.add(t.plus.copiedFrom);
+        return true;
+      });
+      if (!additions.length) fail('선택한 업무가 이미 오늘 목록에 있어요.');
+      let dest = next.cats.find((c) => !c.priv && !isDoneCat(c) && (c.origin || c.id) === category.origin);
+      if (!dest) {
+        dest = { ...category, id: uid8(), note: '', files: [], tasks: [] };
+        next.cats.push(dest);
+      }
+      dest.tasks.push(...additions);
+      await commit('day', next, {}, check);
+      return { cid: dest.id, count: additions.length };
+    });
+    if (!result || user !== USER || curDate !== target) return;
+    await Desk.original(target);
+    const el = Array.from($('catList').children).find((c) => c.dataset.cid === result.cid);
+    el?.scrollIntoView({ block: 'center' });
+    if (el) flashHit(el);
+    const skipped = tasks.length - result.count;
+    toast(
+      '오늘로 ' +
+        result.count +
+        '건 복사했어요' +
+        (skipped ? ' · 이미 있는 업무 ' + skipped + '건 제외' : ''),
+    );
+  }
   async function toTrash(id) {
     if (
       !(await askConfirm('30일 동안 원래 일정의 세부 내용을 복원할 수 있어요.', {
@@ -570,6 +617,7 @@
     reset,
     open,
     move,
+    copyToToday,
     restore,
     sweep,
     omit,

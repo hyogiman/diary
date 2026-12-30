@@ -1667,7 +1667,7 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
-<link rel="stylesheet" href="./diary-desk.css?v=20261230.4">
+<link rel="stylesheet" href="./diary-desk.css?v=20261230.5">
 </head>
 
 <body>
@@ -2399,7 +2399,7 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
 <div id="toast"></div>
 <input type="file" id="fileInput" class="hidden">
 
-<script src="./diary-core.js?v=20261230.4"></script>
+<script src="./diary-core.js?v=20261230.5"></script>
 <div id="deskModal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="deskTitle"><div class="dx-dialog"><header><h3 id="deskTitle"></h3><button id="deskClose" class="dx-btn">닫기</button></header><div id="deskBody"></div></div></div>
 <script>
 /* ═══════════════ ① Firebase 설정 — 본인 프로젝트 값으로 교체 ═══════════════ */
@@ -4204,11 +4204,21 @@ $('fabCat').onclick = () => {
 };
 
 /* ───────── 미완료 가져오기 ───────── */
+/* 수동 복사본은 별개 업무로 완료하되, 같은 원본을 다시 이월하지 않는다. */
+function carriedKeys(cats){
+  const ids = new Set();
+  for(const c of cats) for(const t of c.tasks){
+    ids.add(taskLine(t));
+    if(t.plus?.copiedFrom) ids.add(t.plus.copiedFrom);
+  }
+  return ids;
+}
 /* 한 업무일의 미완료를 오늘로 합친다. 여러 원본 날짜를 합쳐도 현재 목록에서 중복을 막는다. */
 function carryFromWorkDay(prev, stats){
+  const existing = carriedKeys(day.cats);
   prev.data.cats.forEach(pc => {
     if(pc.priv) return;                                      // 개인용무만 제외 (기타업무는 포함)
-    const undone = pc.tasks.filter(t => !t.done && t.text.trim() && (t.plus?.route!=='closed'||t._closing) && !day.cats.some(c=>c.tasks.some(x=>taskLine(x)===taskLine(t))));
+    const undone = pc.tasks.filter(t => !t.done && t.text.trim() && (t.plus?.route!=='closed'||t._closing) && !existing.has(taskLine(t)));
     if(!undone.length) return;
     const prevCatNote = (pc.note||'').trim();
     const prevOrigin = (pc.origin||pc.id||'').trim();
@@ -4248,7 +4258,8 @@ function carryFromWorkDay(prev, stats){
       }
     }
     undone.forEach(t => {
-      if(target.tasks.some(x => taskLine(x) === taskLine(t))){ stats.skipped++; return; }
+      if(existing.has(taskLine(t))){ stats.skipped++; return; }
+      existing.add(taskLine(t));
 
       /* 미래/당일 실행 일정은 다음 업무일로 가져와도 그대로 이어진다.
          예: 어제 '오늘 10:00'으로 잡아 Google Calendar에 등록한 업무는
@@ -4321,7 +4332,7 @@ $('carryBtn').onclick = async () => {
     if(stats.moved||stats.carriedNotes) {applyPrioRule();markDirty();renderCats();}
     if(!await saveNowConfirmed()||curDate!==dest||USER?.uid!==uid||!dayReady){toast('저장 확인 전입니다. 복원은 다음에 다시 시도할 수 있습니다.');return}
     const snap=await withTimeout(dayRef(dest).get(),6500);
-    const ids=new Set(normalize(snap.val()||{}).cats.flatMap(c=>c.tasks.map(taskLine)));
+    const ids=carriedKeys(normalize(snap.val()||{}).cats);
     const missing=sources.some(src=>src.data.cats.some(c=>!c.priv&&c.tasks.some(t=>!t.done&&t.text.trim()&&t.plus?.route!=='closed'&&!ids.has(taskLine(t)))));
     if(missing){toast('복원 항목이 모두 저장되지 않았습니다. 다음에 다시 확인합니다.');return}
     if(curDate!==dest||USER?.uid!==uid||!await markLeaveModeRestored())return;
@@ -12873,9 +12884,9 @@ function ovAddGoal(){
   if(el){ el.scrollIntoView({behavior:'smooth', block:'center'}); el.focus(); }
 }
 </script>
-<script src="./diary-desk.js?v=20261230.4"></script>
-<script src="./diary-links.js?v=20261230.4"></script>
-<script src="./diary-pocket.js?v=20261230.4"></script>
-<script src="./diary-paper.js?v=20261230.4"></script>
+<script src="./diary-desk.js?v=20261230.5"></script>
+<script src="./diary-links.js?v=20261230.5"></script>
+<script src="./diary-pocket.js?v=20261230.5"></script>
+<script src="./diary-paper.js?v=20261230.5"></script>
 </body>
 </html>

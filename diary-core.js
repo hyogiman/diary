@@ -33,6 +33,34 @@
     }
     return out;
   }
+  // The month loader reads up to 120 calendar months. Never show a larger interval as complete.
+  function projectRangeError(from, to) {
+    const valid = (s) => /^[1-9]\d{3}-\d{2}-\d{2}$/.test(s) && shift(s, 0) === s;
+    if (!valid(from) || !valid(to)) return '시작일과 종료일을 모두 선택해 주세요.';
+    if (from > to) return '종료일을 시작일과 같거나 이후로 정해 주세요.';
+    const monthNumber = (s) => Number(s.slice(0, 4)) * 12 + Number(s.slice(5, 7));
+    if (monthNumber(to) - monthNumber(from) >= 120) return '한 번에 최대 120개월까지 조회할 수 있어요.';
+    return '';
+  }
+  function projectRange(ds, scope) {
+    if (scope === 'three') {
+      const d = new Date(ds + 'T12:00:00');
+      return [date(new Date(d.getFullYear(), d.getMonth() - 2, 1)), period(ds, 'month')[1]];
+    }
+    return period(ds, ['week', 'month', 'year'].includes(scope) ? scope : 'month');
+  }
+  function moveProjectRange([from, to], scope, dir) {
+    if (scope === 'custom') {
+      const days = (Date.parse(to) - Date.parse(from)) / 86400000 + 1;
+      return [shift(from, dir * days), shift(to, dir * days)];
+    }
+    const adjacent = shift(dir < 0 ? from : to, dir);
+    if (scope === 'three' && dir > 0) {
+      const d = new Date(adjacent + 'T12:00:00');
+      return projectRange(date(new Date(d.getFullYear(), d.getMonth() + 2, 1)), scope);
+    }
+    return projectRange(adjacent, scope);
+  }
   function group(rows, id) {
     const map = new Map();
     for (const r of rows) {
@@ -248,7 +276,7 @@
       updates = [];
     for (const x of visibleRows(rows)) {
       for (const e of activity(x.t)) {
-        if (e.date < a || e.date > b) continue;
+        if (e.type === 'reference' || !e.date || e.date < a || e.date > b) continue;
         if (e.source === 'log' && e.ms > 0) events.push({ ...e, x });
         if (e.note || e.type === 'progress') updates.push({ ...e, x });
       }
@@ -274,6 +302,24 @@
       delays: unique(delays, (e) => e.id || k(e)),
       updates: unique(updates, (e) => e.id),
       minutes: Math.round(sum(times, (e) => e.ms) / 60000),
+    };
+  }
+  // A copy starts as a blank task. Only the text of progress entries travels with it.
+  function copyTaskContent(t, fresh, makeId) {
+    const log = activity(t)
+      .filter(
+        (z) =>
+          z.note?.trim() &&
+          (z.source === 'log'
+            ? !['late', 'missed', 'overrun', 'external', 'delay', 'change'].includes(z.type)
+            : !delay(z.record) && z.type !== 'change'),
+      )
+      .map((z) => ({ id: makeId(), type: 'reference', note: z.note }));
+    return {
+      ...fresh,
+      text: t.text || '',
+      note: t.note || '',
+      plus: { copiedFrom: key(t), next: meta(t).next || '', log },
     };
   }
   function report(rows, a, b) {
@@ -356,6 +402,10 @@
     shift,
     period,
     months,
+    projectRangeError,
+    projectRange,
+    moveProjectRange,
+    copyTaskContent,
     group,
     sum,
     unique,

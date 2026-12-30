@@ -136,3 +136,73 @@ test('manual minutes only add to measured time when selected, legacy mirrored no
   assert.equal(K.logs([row(t)], ds, ds).minutes, 17);
   assert.equal(K.logs([row(t)], ds, ds).updates.length, 1);
 });
+test('project navigation has no skipped or overlapping dates, including leap years', () => {
+  assert.deepEqual(K.projectRange('2028-02-29', 'three'), ['2027-12-01', '2028-02-29']);
+  for (const scope of ['week', 'month', 'three', 'year', 'custom']) {
+    const span = scope === 'custom' ? ['2028-02-28', '2028-03-09'] : K.projectRange('2028-02-29', scope);
+    const prev = K.moveProjectRange(span, scope, -1),
+      next = K.moveProjectRange(span, scope, 1);
+    assert.equal(K.shift(span[0], -1), prev[1]);
+    assert.equal(K.shift(span[1], 1), next[0]);
+    assert.deepEqual(K.moveProjectRange(prev, scope, 1), span);
+    assert.deepEqual(K.moveProjectRange(next, scope, -1), span);
+  }
+  assert.equal(K.projectRangeError(ds, ds), '');
+  assert.equal(K.projectRangeError('2020-01-01', '2029-12-31'), '');
+  for (const span of [
+    ['', ''],
+    ['2026-02-30', ds],
+    [ds, '2026-12-29'],
+    ['2020-01-31', '2030-01-01'],
+  ])
+    assert(K.projectRangeError(...span));
+});
+test('category copies preserve text without copying work, scheduling or calendar state', () => {
+  const t = task('source', {
+    origin: 'first',
+    done: true,
+    note: '기존 메모',
+    gcalId: 'remote',
+    due: ds,
+    files: [{ id: 'no' }],
+    plus: {
+      next: '검토',
+      meeting: { id: 1 },
+      route: 'hold',
+      calAttempt: 'remote',
+      log: [
+        { id: 'm', type: 'pause', date: ds, ms: 90000 },
+        { id: 'p', type: 'progress', note: '한 줄', date: ds, start: 5 },
+      ],
+    },
+    delayHistory: [
+      { id: 'mirror', kind: 'progress', date: ds, updatedAt: 5, reasonDetail: '한 줄' },
+      { id: 'partial', kind: 'partial', date: ds, createdAt: 6, actualDuration: 60, reasonDetail: '두 줄' },
+      { id: 'delay', kind: 'late', date: ds, reasonDetail: '지연 사유' },
+    ],
+  });
+  const original = structuredClone(t);
+  let i = 0;
+  const copy = K.copyTaskContent(t, { id: 'new', done: false, status: 'wait' }, () => String(++i));
+  assert.deepEqual(t, original);
+  assert.deepEqual(copy, {
+    id: 'new',
+    text: t.text,
+    note: t.note,
+    done: false,
+    status: 'wait',
+    plus: {
+      copiedFrom: 'first',
+      next: '검토',
+      log: [
+        { id: '1', type: 'reference', note: '한 줄' },
+        { id: '2', type: 'reference', note: '두 줄' },
+      ],
+    },
+  });
+  const r = K.report([row(copy)], ds, ds);
+  assert.deepEqual(
+    [r.minutes, r.progress.length, r.done.length, r.delays.length, r.updates.length],
+    [0, 0, 0, 0, 0],
+  );
+});

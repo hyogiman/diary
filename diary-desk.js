@@ -40,6 +40,7 @@
     anchor = '',
     phase = 'start',
     projectId = '',
+    projectScope = 'month',
     reportKind = '',
     filterText = '',
     notesOnly = false;
@@ -461,8 +462,92 @@
     $('fabCat').querySelector('.fl').textContent = view === 'list' || prefs.classic ? '업무' : '추가';
     tick();
   }
+  const projectScopes = { week: '주간', month: '월간', three: '3개월', year: '연간', custom: '직접 설정' };
+  function initialProjectRange() {
+    const saved = get('projectPeriod', {});
+    projectScope = Object.hasOwn(projectScopes, saved.scope) ? saved.scope : 'month';
+    if (projectScope === 'custom') {
+      // A link from a specific category must include the page the user came from.
+      if (
+        !K.projectRangeError(saved.from, saved.to) &&
+        (!projectId || (saved.from <= curDate && curDate <= saved.to))
+      )
+        return [saved.from, saved.to];
+      projectScope = 'month';
+    }
+    return K.projectRange(curDate, projectScope);
+  }
+  function projectNav() {
+    return `<div class="project-nav">
+      <button class="dx-btn" data-act="prev" aria-label="이전 기간">‹</button>
+      <button class="dx-btn project-period" data-act="projectPeriod" aria-haspopup="dialog">
+        <span>기간 설정${projectScope === 'custom' ? '' : ' · ' + projectScopes[projectScope]} ▾</span><b>${range.join(' – ')}</b>
+      </button>
+      <button class="dx-btn" data-act="next" aria-label="다음 기간">›</button>
+      <button class="dx-btn" data-act="refresh" aria-label="새로고침" title="새로고침">↻</button>
+    </div>`;
+  }
+  function chooseProjectPeriod() {
+    let choice = projectScope;
+    show(
+      '프로젝트 조회 기간',
+      `<form id="dx-project-period" class="dx-stack">
+        <div class="dx-actions">${Object.entries(projectScopes)
+          .map(([k, label]) => `<button type="button" class="dx-btn" data-scope="${k}">${label}</button>`)
+          .join('')}</div>
+        <div class="dx-grid">${
+          field('projectFrom', '시작일', range[0], 'date', 'required') +
+          field('projectTo', '종료일', range[1], 'date', 'required')
+        }</div>
+        ${hint('주간·월간·3개월·연간은 일지 날짜를 기준으로 합니다. 날짜를 직접 고르면 양쪽 날짜를 모두 포함해요.')}
+        <p id="dx-period-error" role="alert" hidden></p>
+        <button type="submit" class="dx-btn strong">적용</button>
+      </form>`,
+      'projectPeriod',
+    );
+    const form = $('dx-project-period'),
+      from = $('dx-projectFrom'),
+      to = $('dx-projectTo'),
+      error = $('dx-period-error'),
+      buttons = form.querySelectorAll('[data-scope]');
+    function highlight() {
+      for (const b of buttons) {
+        b.classList.toggle('active', b.dataset.scope === choice);
+        b.setAttribute('aria-pressed', String(b.dataset.scope === choice));
+      }
+      error.hidden = true;
+    }
+    for (const b of buttons)
+      b.onclick = () => {
+        choice = b.dataset.scope;
+        if (choice !== 'custom') [from.value, to.value] = K.projectRange(curDate, choice);
+        highlight();
+        if (choice === 'custom') from.focus();
+      };
+    form.oninput = form.onchange = () => {
+      choice = 'custom';
+      highlight();
+    };
+    highlight();
+    form.onsubmit = (ev) => {
+      ev.preventDefault();
+      const next = [from.value, to.value];
+      const message = K.projectRangeError(...next);
+      if (message) {
+        error.textContent = message;
+        error.hidden = false;
+        return;
+      }
+      projectScope = choice;
+      range = next;
+      set('projectPeriod', { scope: choice, from: next[0], to: next[1] });
+      close();
+      go('projects', true);
+    };
+  }
   async function go(next, keep = false) {
     if (!owner || !dayReady) return;
+    const enteringProjects = next === 'projects' && (!keep || view !== 'projects');
     const seq = ++serial;
     loading = 0;
     view = features().some(([v]) => v === next) ? next : 'list';
@@ -482,8 +567,10 @@
     }
     const scope =
       view === 'review' ? periodKey : view === 'trend' ? 'trend' : view === 'brief' ? 'week' : 'year';
-    range = period(anchor, scope);
-    if (['projects', 'find', 'handover'].includes(view)) {
+    if (view === 'projects') {
+      if (enteringProjects) range = initialProjectRange();
+    } else range = period(anchor, scope);
+    if (['find', 'handover'].includes(view)) {
       range[0] = String(+anchor.slice(0, 4) - 1) + '-01-01';
       if (anchor === curDate) range[1] = curDate;
     }
@@ -743,7 +830,7 @@
    ${logs
      .filter((l) => l.note)
      .slice(-4)
-     .map((l) => line(l.note, l.date))
+     .map((l) => line(l.note, l.type === 'reference' ? '이전 진척' : l.date))
      .join('')}
    <div class="dx-actions">${btn('edit', '업무 상세 · 완료', x.id, 'strong')}${on(5) ? btn('project', '프로젝트', x.pid) : ''}</div>`,
       'dx-selected',
@@ -856,11 +943,16 @@
   }
   function planCarry(sources) {
     if (!on(4)) return Promise.resolve(true);
+    const already = new Set(day.cats.flatMap((c) => c.tasks.map((t) => meta(t).copiedFrom)).filter(Boolean));
     const all = unique(
       sources.flatMap((s) =>
         s.data.cats
           .filter((c) => !c.priv)
-          .flatMap((c) => c.tasks.filter((t) => !t.done && t.text.trim() && meta(t).route !== 'closed')),
+          .flatMap((c) =>
+            c.tasks.filter(
+              (t) => !t.done && t.text.trim() && meta(t).route !== 'closed' && !already.has(key(t)),
+            ),
+          ),
       ),
       key,
     );
@@ -982,10 +1074,15 @@
         const changed = note !== prev;
         prev = note;
         const records = K.activity(x.t)
-          .filter((z) => z.note && !seen.has(z.id))
+          .filter(
+            (z) =>
+              z.note &&
+              !seen.has(z.id) &&
+              (view !== 'projects' || z.type === 'reference' || (z.date >= range[0] && z.date <= range[1])),
+          )
           .map((z) => {
             seen.add(z.id);
-            return line(z.note, z.date);
+            return line(z.note, z.type === 'reference' ? '이전 진척' : z.date);
           });
         return (changed ? line(note, x.ds) : '') + records.join('');
       })
@@ -1334,9 +1431,11 @@
     const [a, b] = range,
       h = historyRows(a, b);
     const navLine =
-      view === 'brief'
-        ? ''
-        : `<div class="dx-actions">${view === 'review' ? ['week', 'month'].map((v, i) => btn('scope', i ? '월간' : '주간', v, periodKey === v ? 'active' : '')).join('') : ''}
+      view === 'projects'
+        ? projectNav()
+        : view === 'brief'
+          ? ''
+          : `<div class="dx-actions">${view === 'review' ? ['week', 'month'].map((v, i) => btn('scope', i ? '월간' : '주간', v, periodKey === v ? 'active' : '')).join('') : ''}
   ${btn('prev', '이전 기간')}<b>${a} – ${b}</b>${btn('next', '다음 기간') + btn('refresh', '새로고침')}</div>`;
     const data = {
       projects,
@@ -1460,6 +1559,7 @@
       schedule();
       return;
     }
+    if (a === 'projectPeriod') return chooseProjectPeriod();
     if (a === 'scope') {
       periodKey = v;
       return go('review', true);
@@ -1470,6 +1570,13 @@
     }
     if (a === 'prev' || a === 'next') {
       const dir = a === 'prev' ? -1 : 1;
+      if (view === 'projects') {
+        const next = K.moveProjectRange(range, projectScope, dir);
+        const error = K.projectRangeError(...next);
+        if (error) return toast(error);
+        range = next;
+        return go(view, true);
+      }
       anchor =
         view === 'review'
           ? shift(range[dir < 0 ? 0 : 1], dir)
@@ -1588,6 +1695,7 @@
     });
   }
   function recordLabel(z) {
+    if (z.type === 'reference') return '이전 진척 · 복사본';
     const title =
       timerNames[z.type] ||
       (z.type === 'delay' ? '지연 기록' : z.type === 'normal' ? '지연 없음' : K.reason({ kind: z.type }));
@@ -1874,17 +1982,90 @@
     markDelayOwnerDirty();
     queueDelaySave();
   };
+  function copyCategory(c) {
+    if (!dayReady || dayOwner !== curDate || !day.cats.includes(c) || Pocket.busy) return;
+    const source = curDate,
+      user = owner;
+    const category = {
+      name: catNameOf(c).replace(/\s*\(완료\)$/, '') || '이름 없는 카테고리',
+      origin: K.project(c),
+      color: c.color || 0,
+    };
+    const items = taskOrder(c.tasks)
+      .map(({ t }) => t)
+      .filter(
+        (t) =>
+          t.text.trim() || t.note.trim() || meta(t).next?.trim() || K.activity(t).some((z) => z.note?.trim()),
+      );
+    if (!items.length) return toast('복사할 업무를 먼저 적어 주세요.');
+    show(
+      '오늘로 복사',
+      `<form id="dx-category-copy" class="dx-stack">
+        <div><strong>${e(category.name)}</strong>
+        ${hint(source + ' → 오늘 ' + todayStr())}</div>
+        <div class="dx-copy-select">
+          <label class="dx-check"><input type="checkbox" id="dx-copy-all" checked>전체 선택</label>
+          <span id="dx-copy-count" aria-live="polite"></span>
+        </div>
+        <div class="dx-copy-list">${items
+          .map(
+            (t, i) =>
+              `<label class="dx-check"><input type="checkbox" name="task" value="${i}" checked>
+          <span>${e(t.text.trim() || t.note.trim().slice(0, 60) || meta(t).next || '제목 없는 업무')}</span>
+          <small>${e(t.done ? '완료' : statuses[t.status])}</small></label>`,
+          )
+          .join('')}</div>
+        ${hint('업무명과 퀵메모, 다음 행동, 진척 내용만 복사해요. 일정과 구글 연결은 비우고 대기 상태로 시작합니다.')}
+        <button type="submit" class="dx-btn strong">선택한 업무 복사</button>
+      </form>`,
+      'copyCategory',
+    );
+    const form = $('dx-category-copy'),
+      all = $('dx-copy-all'),
+      boxes = [...form.querySelectorAll('input[name=task]')],
+      submit = form.querySelector('button[type=submit]');
+    function update() {
+      const count = boxes.filter((b) => b.checked).length;
+      all.checked = count === items.length;
+      all.indeterminate = count > 0 && !all.checked;
+      $('dx-copy-count').textContent = count + ' / ' + items.length + '건 선택';
+      submit.disabled = !count;
+    }
+    all.onchange = () => {
+      for (const b of boxes) b.checked = all.checked;
+    };
+    form.onchange = update;
+    update();
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      if (!form.isConnected || submit.disabled || Pocket.busy) return;
+      if (owner !== user || !dayReady || curDate !== source || !day.cats.includes(c)) {
+        close();
+        return toast('목록이 바뀌었어요. 다시 선택해 주세요.');
+      }
+      const chosen = boxes.filter((b) => b.checked).map((b) => items[+b.value]);
+      if (!chosen.length || chosen.some((t) => !c.tasks.includes(t))) return;
+      submit.disabled = true;
+      const copies = chosen.map((t) => K.copyTaskContent(t, newTask(), uid8));
+      close();
+      try {
+        await Pocket.copyToToday(category, copies, source);
+      } catch {
+        toast('복사 결과를 확인하지 못했어요. 오늘 목록을 확인해 주세요.');
+      }
+    };
+  }
   function catTools(el, c) {
-    if (c.priv || isDoneCat(c)) return;
+    if (c.priv) return;
     const container = el.querySelector('.cn-bar');
-    if (on(8)) {
+    if (!isDoneCat(c) && on(8)) {
       const b = document.createElement('button');
       b.className = 'mini-btn';
       b.textContent = '목표 연결';
       b.onclick = () => linkProject(c);
       container.appendChild(b);
     }
-    if (on(5)) {
+    if (!isDoneCat(c) && on(5)) {
       const b = document.createElement('button');
       b.className = 'mini-btn';
       b.textContent = '진행 현황';
@@ -1899,6 +2080,13 @@
       };
       container.appendChild(b);
     }
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.className = 'mini-btn cn-copy';
+    copy.title = '업무를 골라 오늘로 복사';
+    copy.textContent = '복사';
+    copy.onclick = () => copyCategory(c);
+    container.appendChild(copy);
   }
   function locked() {
     if (view === 'trend' || view === 'review') {
