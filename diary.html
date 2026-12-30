@@ -1122,10 +1122,6 @@ body[data-theme="dark"] .tl-ev.task{background:#453A26;border-color:#E0A33E;colo
   border-radius:12px;background:var(--field)}
 .undo-prev-body{font-size:.78rem;color:var(--ink);line-height:1.7;white-space:pre-wrap;
   max-height:230px;overflow:auto;margin-bottom:10px;word-break:break-word}
-/* 맨 위 것만 조금 — 아래를 흐리게 잘라 «더 있다»는 것을 보여 준다 */
-.undo-prev-body.peek{max-height:88px;overflow:hidden;margin-bottom:0;
-  -webkit-mask-image:linear-gradient(180deg,#000 55%,transparent);
-  mask-image:linear-gradient(180deg,#000 55%,transparent)}
 .undo-prev .btn-line{width:100%}
 /* ★ 두 줄 구조 — 윗줄은 시각·기기·직전표시·펼침, 아랫줄은 요약.
    한 줄에 다 넣었더니 좁은 화면에서 요약칸이 짜부라져 글자가 세로로 흘렀다. */
@@ -1667,7 +1663,7 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
-<link rel="stylesheet" href="./diary-desk.css?v=20261230.5">
+<link rel="stylesheet" href="./diary-desk.css?v=20261230.6">
 </head>
 
 <body>
@@ -2044,13 +2040,10 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
     </div>
   </div>
 </div>
-<div id="undoModal" class="hidden">
+<div id="undoModal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="undoTitle">
   <div class="bk-card" style="max-width:520px">
-    <h3>🕘 되돌리기</h3>
-    <div class="undo-help">내용이 지워졌거나 엉뚱하게 바뀌었을 때, 자동으로 보관해 둔 예전 상태로 되돌립니다.<br>
-      먼저 <b>내용 보기</b>로 무엇이 담겨 있는지 확인한 뒤에 되돌리세요.<br>
-      <b>📱 이 기기</b>는 저장할 때마다 남긴 최근 1시간치, <b>☁️ 서버</b>는 오래 보관하는 것이에요.<br>
-      되돌리기 직전 상태도 목록 맨 위에 남으니 다시 돌아올 수 있어요.</div>
+    <h3 id="undoTitle">🕘 되돌리기</h3>
+    <div class="undo-help" id="undoHelp"></div>
     <div class="undo-what" id="undoWhat">
       <button type="button" class="mini-btn on" data-w="day">📔 이 날짜</button>
       <button type="button" class="mini-btn" data-w="goals">🎯 목표</button>
@@ -2063,7 +2056,8 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
       <button class="date-arrow" id="undoNext">▶</button>
     </div>
     <div id="undoList" class="undo-list"></div>
-    <div class="set-list" style="margin-top:12px">
+    <div class="set-list undo-footer" style="margin-top:12px">
+      <button class="btn-line" id="undoTrash">이 날짜 휴지통</button>
       <button class="btn-line" id="undoClose" style="border-style:dashed">닫기</button>
     </div>
   </div>
@@ -2399,7 +2393,7 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
 <div id="toast"></div>
 <input type="file" id="fileInput" class="hidden">
 
-<script src="./diary-core.js?v=20261230.5"></script>
+<script src="./diary-core.js?v=20261230.6"></script>
 <div id="deskModal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="deskTitle"><div class="dx-dialog"><header><h3 id="deskTitle"></h3><button id="deskClose" class="dx-btn">닫기</button></header><div id="deskBody"></div></div></div>
 <script>
 /* ═══════════════ ① Firebase 설정 — 본인 프로젝트 값으로 교체 ═══════════════ */
@@ -3062,6 +3056,11 @@ async function markLeaveModeRestored(){
 }
 
 auth.onAuthStateChanged(async u => {
+  if(USER?.uid!==u?.uid){
+    for(const map of [undoKeys,undoLast,undoWhy]) for(const k of Object.keys(map)) delete map[k];
+    $('undoModal').classList.add('hidden');
+    $('undoList').replaceChildren();
+  }
   USER = u;
   if(u){
     $('loginView').classList.add('hidden');
@@ -3104,7 +3103,8 @@ $('logoutBtn').onclick = async () => { $('settingsMenu').classList.add('hidden')
 let dayLoadSeq = 0, dayReady = false;
 let dayOwner = null;   /* 지금 메모리에 올라온 day 가 어느 날짜의 것인지 — 저장은 항상 이 날짜로 */
 async function loadDay(dateStr, opts={}){
-  if(window.Pocket?.busy){toast("저장을 마친 뒤 이동해 주세요.");return}
+  const restored=Object.hasOwn(opts,'restoredDay');
+  if(window.Pocket?.busy || (undoWriting&&!restored)){toast("저장을 마친 뒤 이동해 주세요.");return}
   window.Desk?.changeDay();
   const seq = ++dayLoadSeq;                       /* 빠르게 여러 번 눌러도 마지막 것만 반영 */
   dayReady = false;
@@ -3131,7 +3131,12 @@ async function loadDay(dateStr, opts={}){
   const useYearCache = !!(opts && opts.preferYearCache && !pending && cachedDay);
 
   let v = null, got = false;
-  if(useYearCache){
+  if(restored){
+    v=opts.restoredDay;
+    lastSelfTs=v?.updatedAt || 0;
+    $('saveState').textContent='✓ 복원됨';
+    got=true;
+  }else if(useYearCache){
     v = JSON.parse(JSON.stringify(cachedDay));
     got = true;                                    /* 방금 기록 탭에서 서버로 받아 둔 유효 데이터 */
     $('saveState').textContent = '';
@@ -3179,8 +3184,8 @@ async function loadDay(dateStr, opts={}){
   renderDate(); renderSheet();
   window.Desk?.activate();
   attachDayListener(dateStr);
-  window.DiaryLinks?.check();
-  offerDraft(dateStr, v);                         /* 못 보낸 초안이 남아 있으면 되살릴지 묻는다 */
+  if(!restored) window.DiaryLinks?.check();
+  if(!restored) offerDraft(dateStr, v);                         /* 못 보낸 초안이 남아 있으면 되살릴지 묻는다 */
 }
 /* 서버에서 받아 온 것보다 이 기기의 초안이 새로우면 되살릴지 묻는다.
    묻지 않고 자동으로 덮으면, 다른 기기에서 고친 내용을 모르게 밀어낼 수 있다. */
@@ -3274,6 +3279,7 @@ function backfillDoneOrigin(cats){
 }
 function normalize(v){
   return {
+    ...(v.restoredAt ? {restoredAt:v.restoredAt} : {}),
     note: v.note||'', memo: v.memo||'', diary: normDiary(v.diary), dnote: v.dnote||'', wx: v.wx||null,
     mood: +v.mood||0, cond: +v.cond||0,
     prioOrder: Array.isArray(v.prioOrder)? v.prioOrder : [],
@@ -3341,10 +3347,11 @@ function peekRefresh(){
    여기서는 굴러가는 최근 것 몇 개와, 잃으면 큰일 나는 «위험한 변화 직전»만 붙잡는다.
    예전에는 날짜당 24벌을 두어 백업이 실제 자료보다 무거웠다. */
 const UNDO_KEEP = 3;                          /* 굴러가는 보관본 */
-const UNDO_KEEP_RISK = 3;                     /* 위험한 변화 직전 — 따로 오래 붙잡는다 */
+const UNDO_KEEP_RISK = 8;                     /* 위험한 변화 직전 — 따로 오래 붙잡는다 */
 const UNDO_RISK_AGE = 30*24*60*60*1000;       /* 위험 보관본도 한 달까지 */
 const UNDO_GAP = 5*60*1000;
-const RISKY_WHY = ['전체 삭제 직전', '많이 지워지기 직전', '되돌리기 직전'];
+const RISKY_WHY = ['전체 삭제 직전', '많이 지워지기 직전', '되돌리기 직전',
+  '업무 삭제 직전','카테고리 삭제 직전','업무 보관 직전','내용 삭제·수정 직전','이월 업무 정리 직전','직접 보관'];
 const isRiskyWhy = w => RISKY_WHY.includes(String(w || ''));
 /* 어느 보관본이 «위험한 변화 직전»인지 알아야 지킬 수 있는데, 내용까지 받으면 무겁다.
    그래서 아주 작은 색인(undoIdx/{날짜}/{시각} = 까닭)을 따로 둔다. 한 줄에 스무 글자 남짓. */
@@ -3354,18 +3361,50 @@ const undoLast = {};                /* 날짜별 마지막 보관 시각 */
 const undoKeys = {};                /* 날짜별 보관본 시각 목록 (내용을 다시 받지 않으려고) */
 
 function daySize(d){
-  const cats = d && Array.isArray(d.cats) ? d.cats : [];
-  return { cats: cats.length,
-           tasks: cats.reduce((n,c) => n + ((c.tasks||[]).length), 0),
-           notes: (d && d.notes ? d.notes.length : 0),
-           chars: JSON.stringify(d||{}).length };
+  const cats = DiaryCore.list(d?.cats);
+  return { cats: cats.length, tasks: cats.reduce((n,c) => n+DiaryCore.list(c.tasks).length,0),
+    notes: DiaryCore.list(d?.notes).length };
 }
-/* 내용이 눈에 띄게 줄거나 통째로 바뀌면 '위험한 변화'로 본다 */
+/* 서버는 빈 배열과 빈 객체를 생략한다. 저장 시각·화면 상태와 키 순서는 보관본 비교에서 제외한다. */
+function undoSignature(raw){
+  const d = normalize(raw || {});
+  d.diary = packDiary(d.diary);
+  delete d.restoredAt;
+  function canonical(x){
+    if(x==null) return undefined;
+    if(typeof x !== 'object') return x;
+    const pairs = Object.keys(x).sort().filter(k=>k!=='open' && k!=='_ov' && (k!=='id' || x.ref || x.url || x.path))
+      .map(k=>[k,canonical(x[k])]).filter(([,v])=>v!==undefined);
+    return pairs.length ? Object.fromEntries(pairs) : undefined;
+  }
+  return JSON.stringify(canonical(d));
+}
 function riskyChange(before, after){
-  const a = daySize(before), b = daySize(after);
-  return b.tasks < a.tasks - 1 || b.cats < a.cats || b.notes < a.notes
-      || (a.chars > 400 && b.chars < a.chars * 0.7);
+  const a = normalize(before), b = normalize(after);
+  const less = (x,y) => x && !(y||'').includes(x);
+  if(less(a.note,b.note)||less(a.memo,b.memo)||less(a.dnote,b.dnote)||
+     less(diaryTextOf(a.diary),diaryTextOf(b.diary))||diaryImgsOf(a.diary).length>diaryImgsOf(b.diary).length||
+     a.memoFiles.length>b.memoFiles.length||a.rests.length>b.rests.length) return true;
+  const notes = new Map(b.notes.map(n=>[n.id,n]));
+  if(a.notes.some(n=>{
+    const v=notes.get(n.id);
+    return !v || less(n.title,v.title)||less(n.body,v.body)||n.files.length>v.files.length||
+      Object.keys(n.meta).some(k=>less(n.meta[k],v.meta[k]));
+  })) return true;
+  const cats = new Map(b.cats.map(c=>[c.id,c]));
+  return a.cats.some(c=>{
+    const v=cats.get(c.id);
+    if(!v || less(c.name,v.name)||less(c.note,v.note)||c.files.length>v.files.length) return true;
+    const tasks=new Map(v.tasks.map(t=>[t.id,t]));
+    return c.tasks.some(t=>{
+      const x=tasks.get(t.id);
+      return !x || less(t.text,x.text)||less(t.note,x.note)||less(t.plus.next,x.plus.next)||
+        t.files.length>x.files.length||DiaryCore.list(t.plus.log).length>DiaryCore.list(x.plus.log).length||
+        t.delayHistory.some(r=>{const y=x.delayHistory.find(z=>z.id===r.id);return !y||less(r.reasonDetail,y.reasonDetail)});
+    });
+  });
 }
+
 /* ── 이 기기가 어느 기기인지 ──
    여러 기기로 쓰다 보면 "어느 기기가 쓴 내용인지"를 알아야 되살릴 것을 고를 수 있다.
    처음 한 번 이름을 지어 두고, 설정에서 바꿀 수 있다. */
@@ -3396,39 +3435,51 @@ function thinUndoKeys(keys, whyOf){
   }
   return [...keep];
 }
-/* 보관에 성공했는지 돌려준다.
-   ★ 평소 저장 중이라면 보관이 실패해도 저장은 계속 진행한다(그게 낫다).
-     그러나 «되돌리기» 처럼 지금 내용을 덮어쓰는 자리에서는, 보관 실패를 모르고
-     밀고 나가면 돌아올 길이 사라진다. 그래서 성공 여부를 반드시 알려 준다. */
-async function pushUndo(ds, data, why){
+/* 삭제·보관 경로에서도 원본과 색인을 업무 이동과 같은 Firebase 업데이트로 저장한다. */
+let undoClock=0;
+function stageUndo(updates,ds,data,why){
+  const ts=undoClock=Math.max(Date.now(),undoClock+1);
+  const rec={why,dev:deviceName(),...(data && Object.keys(data).length ? {data} : {empty:true})};
+  updates[`undo/${ds}/${ts}`]=rec;
+  updates[`undoIdx/${ds}/${ts}`]=why;
+  return {ds,ts,why,user:USER};
+}
+async function finishUndo({ds,ts,why,user}){
+  if(!user || user!==USER) return;
+  const root=db.ref('diaries/'+user.uid);
+  undoLast[ds]=Math.max(ts,undoLast[ds]||0);
+  const reasons=(undoWhy[ds] ||= {});
+  reasons[ts]=why;
+  if(!undoKeys[ds]){
+    try{
+      const ix=await withTimeout(root.child('undoIdx/'+ds).get(),6000);
+      if(user!==USER) return;
+      Object.assign(reasons,ix.val()||{});
+      undoKeys[ds]=Object.keys(reasons).map(Number).filter(Number.isFinite);
+    }catch{return}
+  }
+  const all=[...new Set([...undoKeys[ds],ts])];
+  const keep=new Set(thinUndoKeys(all,reasons));
+  const old=all.filter(k=>!keep.has(k));
+  undoKeys[ds]=[...keep];
+  if(!old.length) return;
+  const changes={};
+  for(const k of old){
+    changes[`undo/${ds}/${k}`]=null;
+    changes[`undoIdx/${ds}/${k}`]=null;
+    delete reasons[k];
+  }
+  try{await root.update(changes)}catch{delete undoKeys[ds]}
+}
+async function pushUndo(ds,data,why){
   if(!USER || !data) return false;
-  const base = `diaries/${USER.uid}`;
+  const updates={}, mark=stageUndo(updates,ds,data,why||'내용이 바뀌기 직전');
   try{
-    const ts = Date.now();
-    await withTimeout(db.ref(`${base}/undo/${ds}/${ts}`).set({ why: why||'', dev: deviceName(), data }), 12000);
-    undoLast[ds] = ts;
-    (undoWhy[ds] = undoWhy[ds] || {})[ts] = why || '';
-    try{ await db.ref(`${base}/undoIdx/${ds}/${ts}`).set(why || ''); }catch(e){}   /* 작은 색인 */
-    /* 오래된 보관본 정리 — 내용까지 받으면 무거우니 색인(까닭)만 확인한다 */
-    if(!undoKeys[ds]){
-      try{
-        const ix = await withTimeout(db.ref(`${base}/undoIdx/${ds}`).get(), 8000);
-        const m = ix.exists() ? (ix.val() || {}) : {};
-        Object.keys(m).forEach(k => { undoWhy[ds][k] = m[k]; });
-        undoKeys[ds] = Object.keys(m).map(Number);
-      }catch(e){ undoKeys[ds] = []; }
-    }
-    undoKeys[ds] = undoKeys[ds].concat(ts);
-    const all = [...new Set(undoKeys[ds])].sort((a,b) => b-a);
-    const keep = new Set(thinUndoKeys(all, undoWhy[ds]));
-    for(const old of all) if(!keep.has(old)){
-      await db.ref(`${base}/undo/${ds}/${old}`).remove();
-      try{ await db.ref(`${base}/undoIdx/${ds}/${old}`).remove(); }catch(e){}
-      delete undoWhy[ds][old];
-    }
-    undoKeys[ds] = [...keep];
+    await withTimeout(db.ref('diaries/'+USER.uid).update(updates),12000);
+    if(mark.user!==USER) return false;
+    finishUndo(mark).catch(()=>{});
     return true;
-  }catch(e){ return false; }        /* 평소 저장은 이 값을 보지 않으므로 그대로 진행된다 */
+  }catch{return false}
 }
 
 /* 서버 쓰기가 끝나기를 언제까지 기다릴지.
@@ -3475,15 +3526,16 @@ async function saveNow(){
   const isEmpty = isDayEmpty(clean);
   if(!isEmpty) clean.updatedAt = Date.now();
   lastSelfTs = clean.updatedAt || 0; curTs = lastSelfTs;
-  /* ★ 이 기기에 판본 한 벌 — 서버에 보내기 전에, 서버가 되든 안 되든 남긴다 */
-  pushLocalVer(ds, isEmpty ? {} : clean);
+  /* 변경 전 원본을 먼저 보관한다. 새로 입력한 결과도 기기에 남겨 오프라인 수정을 보호한다. */
   /* 서버 보관본은 성기게 — 위험한 변화이거나 마지막 보관에서 시간이 지났을 때만.
      촘촘한 몫은 위의 기기 판본이 맡으므로 여기서 욕심낼 필요가 없다. */
   const risky = dayBase ? riskyChange(dayBase, isEmpty? {} : clean) : false;
+  const why = isEmpty ? '전체 삭제 직전' : risky ? '내용 삭제·수정 직전' : '내용이 바뀌기 직전';
   saveInFlight = true;
+  if(dayBase) pushLocalVer(ds, dayBase, why);
+  pushLocalVer(ds, isEmpty ? {} : clean, '자동 저장');
   if(dayBase && (risky || Date.now() - (undoLast[ds]||0) > UNDO_GAP)){
-    try{ await pushUndo(ds, dayBase, isEmpty ? '전체 삭제 직전' : risky ? '많이 지워지기 직전' : '내용이 바뀌기 직전');
-    }catch{toast('이전 판본 보관에 실패해 일지 저장을 계속합니다.');}
+    if(!await pushUndo(ds, dayBase, why)) toast('서버에 이전 판본을 보관하지 못했어요. 현재 내용은 계속 저장합니다.');
   }
   /* 오래 걸리면 «이 기기에는 남아 있다»는 것부터 알린다 — 말없이 '입력 중…'만 떠 있지 않게 */
   const slow = setTimeout(() => {
@@ -6080,12 +6132,9 @@ async function editDayRests(ds, mutate){
     d.rests = normRests(d.rests);
     const clean = JSON.parse(JSON.stringify(d, (k,v) => (k==='open'||k==='_ov') ? undefined : v));
     clean.diary = packDiary(clean.diary);          /* ★ 빈 글칸만 남기지 않는다 — isDayEmpty 함정 */
-    if(isDayEmpty(clean)){ await dayRef(ds).remove(); patchYearCache(ds, null); }
-    else{
-      clean.updatedAt = Date.now(); lastSelfTs = clean.updatedAt;
-      await dayRef(ds).set(clean); patchYearCache(ds, clean);
-    }
-    return true;
+    const empty = isDayEmpty(clean);
+    if(!empty)clean.updatedAt=Date.now();
+    return await saveOtherDayWithUndo(ds,snap.val(),empty?null:clean,'휴식 변경 직전');
   }catch(e){ return false; }
 }
 /* 앱을 다시 열었을 때 — 켜 둔 채였다면 이어서 잰다.
@@ -6468,15 +6517,27 @@ $('fabStamp').onclick = () => {
 };
 
 /* ═══════════════ 🕘 되돌리기 ═══════════════ */
-let undoDate = null;
+let undoDate = null, undoRequest = 0, undoWriting = false;
+function closeUndo(){
+  ++undoRequest;
+  $('undoModal').classList.add('hidden');
+  $('undoList').replaceChildren();
+}
 $('undoBtn').onclick = () => {
   $('settingsMenu').classList.add('hidden');
+  if(!USER || !dayReady || window.Pocket?.busy || undoWriting)return;
   undoDate = curDate;
+  $('toast').classList.remove('show');
   $('undoModal').classList.remove('hidden');
   renderUndoList();
 };
-$('undoClose').onclick = () => $('undoModal').classList.add('hidden');
-$('undoModal').addEventListener('click', e => { if(e.target.id==='undoModal') $('undoModal').classList.add('hidden'); });
+$('undoClose').onclick = () => {if(!undoWriting)closeUndo()};
+$('undoTrash').onclick = () => {
+  if(undoWriting || UNDO_SPECIAL[undoDate])return;
+  closeUndo();
+  Pocket.open('trash',undoDate);
+};
+$('undoModal').addEventListener('click', e => { if(e.target.id==='undoModal'&&!undoWriting) closeUndo(); });
 $('undoPrev').onclick = () => { if(!UNDO_SPECIAL[undoDate]){ undoDate = shiftDate(undoDate, -1); renderUndoList(); } };
 $('undoNext').onclick = () => { if(!UNDO_SPECIAL[undoDate]){ undoDate = shiftDate(undoDate, +1); renderUndoList(); } };
 /* 날짜 말고 통째로 보관되는 것들 */
@@ -6506,13 +6567,17 @@ function undoSummary(d, kind){
     const first = (arr.map(stickyText).find(Boolean) || '').replace(/\s+/g,' ').trim();
     return arr.length ? `포스트잇 <b>${arr.length}</b>장${first? ` · “${esc(first.slice(0,16))}”`:''}` : '포스트잇 없음';
   }
+  d=normalize(d);
   const z = daySize(d);
   const bits = [];
   if(z.tasks) bits.push(`업무 <b>${z.tasks}</b>건`);
   if(z.cats)  bits.push(`카테고리 ${z.cats}개`);
   if(z.notes) bits.push(`회의록 ${z.notes}건`);
+  if(d.memo || d.memoFiles.length)bits.push('메모');
+  if(diaryHas(d.diary) || d.dnote || d.mood || d.cond)bits.push('일기');
+  if(d.rests.length)bits.push('휴식 '+d.rests.length+'건');
   const first = (d.cats||[]).flatMap(c => (c.tasks||[]).map(t => (t.text||'').trim())).filter(Boolean)[0]
-             || (d.note||'').trim() || (d.memo||'').trim();
+             || (d.memo||'').trim() || (d.note ? '오늘의 한마디' : '');
   if(first) bits.push(`“${esc(first.slice(0,18))}${first.length>18?'…':''}”`);
   return bits.length ? bits.join(' · ') : '내용 없음';
 }
@@ -6521,7 +6586,7 @@ function undoSummary(d, kind){
 /* 8/20 22:47 — '8. 20. 오후 10:47' 은 좁은 화면에서 자리를 너무 많이 먹었다 */
 function undoWhen(ms){
   const d = new Date(ms), p = v => String(v).padStart(2,'0');
-  return `${d.getMonth()+1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  return `${d.getMonth()+1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 function undoPreviewText(d, kind){
   const L = [];
@@ -6550,199 +6615,265 @@ function undoPreviewText(d, kind){
     return L.length ? '💡 포스트잇\n' + L.join('\n') : '포스트잇이 하나도 없는 상태예요';
   }
   const v = normalize(d || {});
-  if((v.note||'').trim()) L.push(`남긴 말: ${cut(v.note,50)}`);
-  (v.cats||[]).forEach(c => {
-    const ts = (c.tasks||[]).filter(t => (t.text||'').trim());
-    if(!ts.length && !(c.note||'').trim()) return;
-    L.push(`\n[${(c.name||'').trim() || '무제'}]`);
-    if((c.note||'').trim()) L.push(` · 카테고리 메모: ${cut(c.note,40)}`);
-    ts.forEach(t => L.push(` · ${t.done? '✔ ':''}${cut(t.text,38)}`));
-  });
-  (v.notes||[]).forEach(nt => {
-    const ti = cut(nt.title,28) || '무제';
-    L.push(`\n[회의록] ${ti}${(nt.body||'').trim()? ` — ${cut(nt.body,40)}`:''}`);
-  });
-  if((v.memo||'').trim()) L.push(`\n[메모] ${cut(v.memo,60)}`);
-  const rs = normRests(v.rests);
-  if(rs.length) L.push(`\n[휴식] ${rs.length}번`);
-  /* 일기는 잠금을 존중한다 — 잠긴 상태에서는 분량만 알려 준다 */
-  const dy = diaryTextOf(v.diary).trim();
-  if(dy) L.push(`\n[일기] ${diaryUnlocked ? cut(dy,60) : `${dy.length}자 · 잠겨 있어 내용은 보이지 않아요`}`);
-  return L.length ? L.join('\n').trim()
-                  : '아무 내용도 없는 상태예요 — 되돌리면 이 날짜가 비워집니다';
+  const files = fs => {if(fs.length) L.push('  첨부 · '+fs.map(f=>f.name||f.type||'파일').join(', '))};
+  if(v.note) L.push('오늘의 한마디 · '+v.note);
+  for(const c of v.cats){
+    L.push((L.length?'\n':'')+'['+(c.name||'이름 없는 카테고리')+']');
+    if(c.note) L.push('카테고리 메모 · '+c.note);
+    files(c.files);
+    for(const t of c.tasks){
+      L.push('• '+(t.done?'✓ ':'')+(t.text||'제목 없는 업무'));
+      const info=[t.done?'완료':t.status==='doing'?'진행 중':t.status==='hold'?'보류':'대기',t.due||t.timeDay,
+        t.time && timeRange(t),t.deadline&&'기한 '+t.deadline,t.place].filter(Boolean);
+      L.push('  '+info.join(' · '));
+      if(t.note)L.push('  퀵메모 · '+t.note);
+      if(t.plus.next)L.push('  다음 행동 · '+t.plus.next);
+      for(const z of DiaryCore.activity(t)){
+        const info=[z.date,z.note,z.ms && Math.round(z.ms/60000)+'분',reasonLabel(z.record.reasonCode)].filter(Boolean);
+        if(info.length)L.push('  기록 · '+info.join(' · '));
+      }
+      files(t.files);
+    }
+  }
+  for(const n of v.notes){
+    L.push('\n[회의록] '+(n.title||'무제'));
+    if(Object.values(n.meta).some(Boolean)) L.push(Object.values(n.meta).filter(Boolean).join(' · '));
+    if(n.body)L.push(n.body);
+    files(n.files);
+  }
+  if(v.memo)L.push('\n[메모] '+v.memo);
+  files(v.memoFiles);
+  if(v.rests.length)L.push('\n[휴식] '+v.rests.length+'건');
+  if(diaryHas(v.diary)||v.dnote||v.cond||v.mood){
+    if(diaryUnlocked){
+      L.push('\n[일기] '+diaryTextOf(v.diary));
+      if(v.dnote)L.push('어제와 다른 오늘 · '+v.dnote);
+      if(v.mood || v.cond)L.push('기분 '+(v.mood||'–')+' · 컨디션 '+(v.cond||'–'));
+    }else L.push('\n[일기] 잠겨 있어 내용을 표시하지 않습니다.');
+  }
+  return L.length?L.join('\n').trim():'내용이 없는 보관본입니다. 복원하면 이 날짜의 내용이 비워집니다.';
 }
 async function renderUndoList(){
-  [...$('undoWhat').children].forEach(b =>
-    b.classList.toggle('on', b.dataset.w === (UNDO_SPECIAL[undoDate] ? undoDate : 'day')));
-  if(UNDO_SPECIAL[undoDate]){
-    $('undoDate').textContent = UNDO_SPECIAL[undoDate];
-    $('undoPrev').classList.add('hidden'); $('undoNext').classList.add('hidden');
-  }else{
-    const d = new Date(undoDate+'T12:00:00');
-    $('undoDate').textContent = `${d.getFullYear()}.${d.getMonth()+1}.${d.getDate()}(${DOW[d.getDay()]})`;
-    $('undoPrev').classList.remove('hidden'); $('undoNext').classList.remove('hidden');
-  }
+  const ds = undoDate, user = USER, seq = ++undoRequest;
+  const live = () => USER===user && ds===undoDate && seq===undoRequest && !$('undoModal').classList.contains('hidden');
+  const kind = UNDO_SPECIAL[ds] ? ds : '';
   const box = $('undoList');
-  box.innerHTML = '<div class="undo-none">불러오는 중…</div>';
-  let v = {};
-  try{
-    const snap = await withTimeout(db.ref(`diaries/${USER.uid}/undo/${undoDate}`).get(), 6000);
-    v = snap.exists()? (snap.val()||{}) : {};
-  }catch(e){ box.innerHTML = '<div class="undo-none">보관본을 확인하지 못했어요 — 연결을 확인해 주세요</div>'; return; }
-  const keys = Object.keys(v).sort((a,b)=>b-a);
-  undoKeys[undoDate] = keys.map(Number);
-  undoWhy[undoDate] = {};
-  keys.forEach(k => { undoWhy[undoDate][k] = (v[k]||{}).why || ''; });
-
-  /* ★ 서버 보관본과 «이 기기 판본»을 한 목록에 섞는다.
-     창을 둘로 나누면 어디를 봐야 할지 헷갈리므로, 출처는 배지로만 구분한다.
-     기기 판본은 날짜별 일지에만 있다(목표·장기메모·포스트잇은 서버 보관본만). */
-  const kind = UNDO_SPECIAL[undoDate] ? undoDate : '';
-  const locals = kind ? [] : await getLocalVers(undoDate);
-  const items = [
-    ...locals.map(lv => ({ ts: lv.ts, local: true,
-                           rec: { why: '', dev: '이 기기', data: lv.data } })),
-    ...keys.map(k => ({ ts: +k, local: false, rec: v[k] || {} }))
-  ].sort((a,b) => b.ts - a.ts);
-
-  if(!items.length){
-    box.innerHTML = '<div class="undo-none">이 날짜에 보관된 예전 상태가 없어요.<br>내용을 고치면 그때부터 자동으로 쌓입니다.</div>';
+  [...$('undoWhat').children].forEach(b=> b.classList.toggle('on',b.dataset.w===(kind||'day')));
+  for (const id of ['undoPrev','undoNext','undoTrash']) $(id).classList.toggle('hidden',!!kind);
+  $('undoHelp').textContent=kind?'보관한 내용을 확인한 뒤 전체를 되돌릴 수 있어요.':
+    '선택한 시점의 날짜별 일지 전체를 복원합니다. 업무 한 건만 찾으려면 휴지통을 열어 주세요.';
+  const d=new Date(ds+'T12:00:00');
+  $('undoDate').textContent=UNDO_SPECIAL[ds]||ds+' ('+DOW[d.getDay()]+')';
+  box.innerHTML='<div class="undo-none">보관한 내용을 확인하고 있어요…</div>';
+  box.scrollTop=0;
+  if(!user) return;
+  if(!kind && ds===curDate && (dirty || saveInFlight)) await saveNowConfirmed();
+  if(!live())return;
+  const [remote,local,otherDay] = await Promise.allSettled([
+    withTimeout(db.ref('diaries/'+user.uid+'/undo/'+ds).get(),6000),
+    kind?[]:getLocalVers(ds),
+    kind || ds===curDate ? null:withTimeout(dayRef(ds).get(),6000),
+  ]);
+  if(!live()) return;
+  const entries=remote.value?.val() || {};
+  const keys=Object.keys(entries).filter(k=>/^\d+$/.test(k));
+  if(remote.status==='fulfilled'){
+    undoKeys[ds]=keys.map(Number);
+    undoWhy[ds]=Object.fromEntries(keys.map(k=>[k,entries[k]?.why||'']));
+  }
+  const items=[
+    ...keys.map(k=>({ts:+k,rec:entries[k],local:false})),
+    ...(local.value||[]).map(v=>({ts:v.ts,local:true,rec:{dev:'이 기기',why:v.why||'기기 보관',data:v.data}}))
+  ].sort((a,b)=>b.ts-a.ts);
+  const current = kind ? null : ds===curDate && dayReady ? day : otherDay.value ? otherDay.value.val()||{} : null;
+  const currentKey=current?undoSignature(current):null;
+  const unique=new Map();
+  let skipped=0,unreadable=0;
+  for(const it of items){
+    const rec=it.rec;
+    if(!rec || (!rec.empty && (!rec.data || typeof rec.data!=='object'))){unreadable++;continue}
+    try{
+      if(!kind){
+        const k=undoSignature(rec.data||{});
+        if(currentKey===k){skipped++;continue}
+        const prev=unique.get(k);
+        if(prev){
+          if(prev.local!==it.local) prev.both=true;
+          if(isRiskyWhy(rec.why) && !isRiskyWhy(prev.rec.why)) prev.rec.why=rec.why;
+          continue;
+        }
+        unique.set(k,it);
+      }else unique.set(it.ts,it);
+    }catch{unreadable++}
+  }
+  box.replaceChildren();
+  function notice(s){
+    const p=document.createElement('p');p.className='undo-none';p.textContent=s;box.appendChild(p);
+  }
+  if(remote.status==='rejected') notice('서버 보관본을 읽지 못했어요. 기기에 남은 것만 표시합니다.');
+  if(unreadable) notice('내용을 확인할 수 없는 보관본 '+unreadable+'건은 복원에서 제외했습니다.');
+  if(!unique.size){
+    notice(skipped?'현재 내용과 다른 보관본이 없어요.':'이 날짜에 남은 보관본이 없어요.');
     return;
   }
-  box.innerHTML = '';
-  const rows = [];
-  items.forEach((it, i) => {
-    const ts = it.ts, rec = it.rec;
-    const when = undoWhen(+ts);
-    const row = document.createElement('div');
-    row.className = 'undo-row';
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'undo-item';
-    const dev = it.local
-      ? `<span class="dv lo">📱 이 기기</span>`
-      : (rec.dev ? `<span class="dv">☁️ ${esc(rec.dev)}</span>` : `<span class="dv">☁️ 서버</span>`);
-    /* why(무슨 일 직전이었는지)는 예전부터 함께 담고 있었는데 보여 주지 않았다 —
-       '전체 삭제 직전' 같은 표시가 있으면 어느 것을 고를지 훨씬 쉽다 */
-    const whyTxt = it.local ? (i === 0 ? '방금 쓰던 중' : '') : (rec.why || '');
-    const why = whyTxt ? `<span class="wy">${esc(whyTxt)}</span>` : '';
-    b.innerHTML =
-      `<span class="u-top"><span class="t">${when}</span>${dev}${why}` +
-      `<span class="go">내용 보기 ▾</span></span>` +
-      `<span class="s">${undoSummary(rec.data||{}, kind)}</span>`;
-    const pv = document.createElement('div');
-    pv.className = 'undo-prev hidden';
-    const label = t => { const g = b.querySelector('.go'); if(g) g.textContent = t; };
-
-    /* 펼치기 — peek 이면 «맛보기»(높이를 낮추고 아래를 흐리게, 되돌리기 버튼 없음).
-       되돌리기 버튼은 전부 펼쳐 본 뒤에만 나온다. 훑어보다 잘못 누르는 일이 없게. */
-    const open = peek => {
-      pv.innerHTML = '';
-      const body = document.createElement('div');
-      body.className = 'undo-prev-body' + (peek ? ' peek' : '');
-      body.textContent = undoPreviewText(rec.data||{}, kind);
-      pv.appendChild(body);
-      if(!peek){
-        const go = document.createElement('button');
-        go.type = 'button'; go.className = 'btn-line';
-        go.style.cssText = 'border-color:var(--danger);color:var(--danger);font-weight:800';
-        go.textContent = '이 상태로 되돌리기 ↩';
-        go.onclick = () => restoreUndo(undoDate, ts, rec, it.local);
-        pv.appendChild(go);
-      }
-      pv.classList.remove('hidden');
-      label(peek ? '더 보기 ▾' : '접기 ▴');
+  for(const it of unique.values()){
+    const {ts,rec}=it;
+    const row=document.createElement('details');
+    row.className='undo-row';
+    const b=document.createElement('summary');
+    b.className='undo-item';
+    const device=it.both?'서버 · 이 기기':it.local?'이 기기':'서버'+(rec.dev?' · '+rec.dev:'');
+    const data=rec.data||{};
+    b.innerHTML='<span class="u-top"><span class="t">'+undoWhen(ts)+'</span>'+
+      '<span class="dv">'+esc(device)+'</span><span class="go" aria-hidden="true">⌄</span></span>'+
+      '<strong>'+esc(rec.why||'이전 기록')+'</strong><span class="s">'+undoSummary(data,kind)+'</span>';
+    const pv=document.createElement('div');
+    pv.className='undo-prev';
+    const body=document.createElement('div');
+    body.className='undo-prev-body';
+    const go=document.createElement('button');
+    go.type='button';go.className='btn-line';
+    go.textContent=kind?'이 상태로 되돌리기':undoEmpty(data)?'이 날짜를 빈 상태로 복원':'이 상태로 복원';
+    go.onclick=()=>{if(live())restoreUndo(ds,ts,rec,it.local,seq,currentKey)};
+    pv.append(body,go);row.append(b,pv);
+    row.ontoggle=()=>{
+      if(!row.open){body.textContent='';return}
+      for(const other of box.querySelectorAll('details[open]')) if(other!==row) other.open=false;
+      body.textContent=undoPreviewText(data,kind);
     };
-    const shut = () => { pv.classList.add('hidden'); pv.innerHTML = ''; label('내용 보기 ▾'); };
-    row.__shut = shut;
-    row.__isPeek = () => !!pv.querySelector('.undo-prev-body.peek');
-
-    /* 누르면 «맛보기 → 전부 펼치기 → 접기» 순으로 한 걸음씩 */
-    b.onclick = () => {
-      const wasOpen = !pv.classList.contains('hidden');
-      const wasPeek = row.__isPeek();
-      rows.forEach(r => { if(r !== row) r.__shut(); });
-      if(!wasOpen || wasPeek) open(false);
-      else shut();
-    };
-    row.appendChild(b); row.appendChild(pv);
     box.appendChild(row);
-    rows.push(row);
-    /* 맨 위(가장 최근에 보관된 것)는 열자마자 내용이 조금 보이게 —
-       무엇이 담겼는지 감을 먼저 잡고 나머지를 훑을 수 있다 */
-    if(i === 0) open(true);
-  });
+    if(!box.querySelector('details[open]'))row.open=true;
+  }
 }
-async function restoreUndo(ds, ts, rec, isLocal){
-  const when = undoWhen(+ts);
-  const what = UNDO_SPECIAL[ds] || `${ds.replace(/-/g,'.')} 의 내용`;
-  /* 기기 판본으로 되돌릴 때, 그 뒤에 «다른 기기»가 같은 날짜를 고쳤다면 그 작업을 덮게 된다.
-     서버 수정 시각이 판본보다 새로우면 먼저 알린다. */
-  if(isLocal){
-    let srvTs = 0;
-    try{
-      const c = await withTimeout(dayRef(ds).child('updatedAt').get(), 6000);
-      srvTs = c.exists() ? (+c.val() || 0) : 0;
-    }catch(e){}
-    if(srvTs > ts + 1000 && srvTs !== lastSelfTs){
-      const go = await askChoice({
-        title:'⚠ 다른 기기에서 고친 내용이 있어요',
-        desc:`이 판본은 ${when} 것인데, 서버에는 ${undoWhen(srvTs)}에 저장된 더 새로운 내용이 있어요.\n` +
-             `되돌리면 그 작업을 덮게 됩니다.\n(덮기 직전 서버 내용은 보관하니 다시 돌아올 수는 있어요)`,
-        options:[{value:'stop', label:'그만두기', kind:'cancel'},
-                 {value:'go',   label:'그래도 되돌리기', kind:'primary'}]
-      });
-      if(go !== 'go') return;
-    }
-  }
-  if(!(await askConfirm(
-    `${what}을(를)\n${when}${rec.dev? ` · ${rec.dev}`:''} 시점 상태로 되돌립니다.\n\n${undoSummary(rec.data||{}, UNDO_SPECIAL[ds]? ds : '').replace(/<[^>]+>/g,'')}\n\n` +
-    `지금 내용은 '되돌리기 직전'이라는 이름으로 이 목록 맨 위에 남습니다.\n` +
-    `보관에 실패하면 되돌리지 않고 멈추니, 지금 쓴 것이 그냥 사라지지는 않아요.` +
-    (isLocal ? `\n\n(📱 이 기기에만 있던 판본이라, 되돌리면 서버에도 올라갑니다)` : ''),
-    {title:'🕘 되돌리기', ok:'되돌리기', danger:true}))) return;
-  /* 목표·장기메모는 날짜가 아니라 통째로 되돌린다 */
-  if(UNDO_SPECIAL[ds]){
-    try{
-      const path = ds;      /* UNDO_SPECIAL 의 열쇠가 곧 저장 노드 이름이다 (goals · bank · stickies) */
-      const cur = await withTimeout(db.ref(`diaries/${USER.uid}/${path}`).get(), 6000);
-      /* ★ 지금 내용을 확실히 보관한 뒤에만 덮는다 — 보관이 안 되면 여기서 멈춘다 */
-      if(cur.exists() && !(await pushUndo(ds, cur.val(), '되돌리기 직전'))){
-        toast('지금 내용을 보관하지 못해 되돌리기를 멈췄어요 — 연결을 확인해 주세요'); return;
-      }
-      await db.ref(`diaries/${USER.uid}/${path}`).set(rec.data);
-      const now = Date.now();
-      await db.ref(`diaries/${USER.uid}/${path}Ts`).set(now);
-      if(ds === 'goals'){ goalsTsSeen = now; await loadGoals(); renderGoals(); if(typeof peekOpen!=='undefined' && peekOpen) renderPeek(); }
-      else if(ds === 'stickies'){ stickiesTsSeen = now; stickyPix = {}; await loadStickies(); }
-      else { bankTsSeen = now; await loadBank(); renderBankList(); }
-      $('undoModal').classList.add('hidden');
-      toast(`${UNDO_SPECIAL[ds]}를 ${when} 상태로 되돌렸어요`);
-    }catch(e){ toast('되돌리지 못했어요: ' + (e.code || e.message || '')); }
-    return;
-  }
+// Compare saved values without relying on Firebase property enumeration order.
+function sameUndoValue(a,b){
+  if(a===b) return true;
+  if(!a || !b || typeof a!=='object' || typeof b!=='object') return false;
+  const keys=Object.keys(a);
+  return keys.length===Object.keys(b).length &&
+    keys.every(k=>Object.hasOwn(b,k) && sameUndoValue(a[k],b[k]));
+}
+async function replaceDayIfUnchanged(ref,cur,next,allowed){
+  const until=Date.now()+SAVE_WAIT;
+  const result=await withTimeout(ref.transaction(raw=>{
+    if(!allowed() || Date.now()>until)return;
+    // A cache-cold transaction can receive null before Firebase retries with server data.
+    if(raw==null && cur!=null)return null;
+    if(!sameUndoValue(raw,cur))return;
+    return next;
+  },undefined,false),SAVE_WAIT);
+  return result.committed && (result.snapshot.val()?.updatedAt||0)===(next?.updatedAt||0);
+}
+async function saveOtherDayWithUndo(ds,before,after,why){
+  const user=USER, ref=dayRef(ds);
+  if(!user || curDate===ds || undoWriting)return false;
+  if(before && !await pushUndo(ds,before,why))return false;
+  if(!await replaceDayIfUnchanged(ref,before,after,()=>USER===user && ds!==curDate && !undoWriting))return false;
+  if(user!==USER)return false;
+  if(before)pushLocalVer(ds,before,why);
+  patchYearCache(ds,after);
+  return true;
+}
+function undoEmpty(data){
+  const d=normalize(data||{});
+  d.diary=packDiary(d.diary);
+  return isDayEmpty(d);
+}
+async function restoreUndo(ds,ts,rec,isLocal,seq=undoRequest,shownKey=null){
+  const user=USER, kind=UNDO_SPECIAL[ds]?ds:'', when=undoWhen(+ts);
+  if(!user||undoWriting||window.Pocket?.busy||seq!==undoRequest)return;
+  if(!rec || (!rec.empty && (!rec.data || typeof rec.data!=='object')))return toast('내용을 확인할 수 없는 보관본입니다.');
+  const data=rec.data||{};
+  const what=UNDO_SPECIAL[ds]||ds+' 일지';
+  const empty=!kind && undoEmpty(data);
+  const desc=what+' 전체를 '+when+' 상태로 되돌립니다.\n'+
+    (empty?'선택한 상태는 비어 있어 이 날짜의 내용을 모두 지웁니다.':undoSummary(data,kind).replace(/<[^>]+>/g,''))+
+    '\n\n복원 직전 내용도 따로 보관합니다.'+
+    (!kind?'\n기타 업무함·개인 용무함, 휴지통과 Google 일정은 변경하지 않아요.':'')+
+    (isLocal?'\n이 기기의 보관본을 서버에도 반영합니다.':'');
+  if(!await askConfirm(desc,{title:'이 상태로 복원할까요?',ok:empty?'빈 상태로 복원':'복원',danger:true}))return;
+  if(undoWriting||user!==USER||seq!==undoRequest||window.Pocket?.busy)return;
+  undoWriting=true;
+  const help=$('undoHelp').textContent;
+  $('undoModal').setAttribute('aria-busy','true');
+  $('undoHelp').textContent='현재 상태를 안전하게 보관하고 있어요…';
+  const startDate=curDate;
+  const locked=[$('appView'),$('undoModal')];
+  locked.forEach(el=>el.inert=true);
+  const check=()=>{if(user!==USER || curDate!==startDate || !dayReady || dayOwner!==startDate)
+    throw Error('계정이나 일지가 바뀌었어요. 다시 확인해 주세요.')};
   try{
-    /* ★ 순서가 중요하다.
-       ① 지금 화면의 미저장분을 먼저 서버에 올린다. 실패하면 여기서 멈춘다 —
-          올라가지 못한 글은 '되돌리기 직전' 보관본에도 담기지 않으므로,
-          그대로 밀고 나가면 방금 쓴 것이 정말로 사라진다.
-       ② 그 다음 서버의 현재 내용을 보관한다. 이것도 실패하면 멈춘다.
-       ③ 둘 다 확인된 뒤에야 덮어쓴다. */
-    clearTimeout(saveTimer);
-    if(dirty && !(await saveNow())){
-      toast('지금 쓴 내용을 서버에 올리지 못했어요 — 되돌리기를 멈췄습니다'); return;
-    }
+    check();
+    if(navigator.onLine===false)throw Error('인터넷 연결 후 복원해 주세요.');
+    if(!kind && pendingRemote) throw Error('다른 기기의 변경을 먼저 불러와 주세요.');
+    if(!kind && ds===curDate && shownKey && shownKey!==undoSignature(day))
+      throw Error('목록을 연 뒤 내용이 달라졌어요. 다시 열어 확인해 주세요.');
+    if(!kind) window.Desk?.changeDay();
     await flushSave();
-    const cur = await withTimeout(dayRef(ds).get(), 6000);
-    if(cur.exists() && !(await pushUndo(ds, cur.val(), '되돌리기 직전'))){
-      toast('지금 내용을 보관하지 못해 되돌리기를 멈췄어요 — 연결을 확인해 주세요'); return;
+    check();
+    if(!kind && (dirty||saveInFlight||_syncing||(await getPending()).some(k=>k==='day:'+ds || k==='day:'+startDate)))
+      throw Error('저장이 끝나지 않아 복원하지 않았어요. 동기화 후 다시 시도해 주세요.');
+    const ref=kind ? db.ref('diaries/'+user.uid+'/'+ds) : dayRef(ds);
+    const cur=(await withTimeout(ref.get(),6500)).val();
+    check();
+    if(!kind){
+      if(ds===curDate && ((cur?.updatedAt||0)!==curTs || pendingRemote))
+        throw Error('다른 기기의 변경을 먼저 불러와 주세요.');
+      if(ds!==curDate){
+        if(shownKey && shownKey!==undoSignature(cur||{}))throw Error('다른 기기에서 내용이 바뀌었어요. 다시 확인해 주세요.');
+        let draft;
+        try{draft=await idbGet(draftKey(ds))}catch{}
+        if(draft && draft.ts>(cur?.updatedAt||0))throw Error('보내지 않은 초안이 있어요. 해당 날짜를 먼저 열어 확인해 주세요.');
+      }
+      if(undoSignature(cur||{})===undoSignature(data))return toast('이미 같은 내용이에요.');
     }
-    await withTimeout(dayRef(ds).set(rec.data), SAVE_WAIT);
-    dropDraft(ds);                       /* 되돌리기를 골랐으니 기기 초안은 되묻지 않는다 */
-    delete yearCache[+ds.slice(0,4)];
-    if(ds === curDate){ dayOwner = null; await loadDay(ds); }
-    $('undoModal').classList.add('hidden');
-    toast(`${ds.replace(/-/g,'.')} 을 ${when} 상태로 되돌렸어요 · 직전 내용은 목록 맨 위에 있어요`);
-  }catch(e){ toast('되돌리지 못했어요: ' + (e.code || e.message || '')); }
+    check();
+    if(!await pushUndo(ds,cur||{},'되돌리기 직전')) throw Error('현재 상태를 보관하지 못해 복원하지 않았어요.');
+    check();
+    $('undoHelp').textContent='선택한 내용을 복원하고 있어요…';
+    const now=Math.max(Date.now(),(Number(cur?.updatedAt)||0)+1);
+    if(kind){
+      await db.ref('diaries/'+user.uid).update({[ds]:rec.empty?null:data,[ds+'Ts']:now});
+      if(user!==USER)return;
+      if(ds==='goals'){goalsTsSeen=now;await loadGoals();renderGoals();if(peekOpen)renderPeek()}
+      else if(ds==='stickies'){stickiesTsSeen=now;stickyPix={};await loadStickies()}
+      else{bankTsSeen=now;await loadBank();renderBankList()}
+    }else{
+      if(dirty||saveInFlight||pendingRemote)throw Error('내용이 바뀌어 복원을 멈췄어요. 다시 확인해 주세요.');
+      const next=empty?null:JSON.parse(JSON.stringify(data));
+      if(next){
+        next.updatedAt=now;
+        next.restoredAt=now;
+        // Keep the local schedule, but do not re-link a known deleted Google event.
+        const gone=readCalendarTombstones();
+        for(const c of DiaryCore.list(next.cats)) for(const t of DiaryCore.list(c.tasks)){
+          if(t.gcalId && gone[calendarTombstoneId(t.gcalId,'*')]) DiaryLinks.detach(t,false);
+        }
+      }
+      // A concurrent edit must not be overwritten between the backup and the write.
+      const ok = await replaceDayIfUnchanged(ref,cur,next,
+        ()=>user===USER && !dirty && !pendingRemote && curDate===startDate);
+      if(!ok)
+        throw Error('다른 기기에서 일지가 바뀌어 덮어쓰지 않았어요. 다시 열어 확인해 주세요.');
+      if(user!==USER)return;
+      pushLocalVer(ds,cur||{},'되돌리기 직전');
+      dropDraft(ds);
+      patchYearCache(ds,next);
+      await loadDay(ds,{restoredDay:next});
+      if(user!==USER || curDate!==ds || !dayReady) return toast('저장됐지만 일지를 표시하지 못했어요. 해당 날짜를 다시 열어 주세요.');
+      await Desk.original(ds);
+    }
+    closeUndo();
+    toast(what+'를 복원했어요. 직전 상태도 보관했어요.');
+  }catch(e){
+    toast(e.message==='timeout'?'서버 응답이 늦어 결과를 확인하지 못했어요. 연결 후 해당 날짜를 다시 확인해 주세요.':
+      e.code?'복원하지 못했어요. 연결과 저장 상태를 확인해 주세요.':e.message||'복원할 수 없어요.');
+  }finally{
+    $('undoHelp').textContent=help;
+    $('undoModal').removeAttribute('aria-busy');
+    undoWriting=false;
+    locked.forEach(el=>el.inert=false);
+  }
 }
 
 /* ═══════════════ 📖 일기장 인쇄 · 내보내기 ═══════════════ */
@@ -7769,24 +7900,28 @@ async function clearCarriedCopies(t, cat, fromDate){
         if(ds <= fromDate) continue;                       // 이후 날짜만
         const isCur = (ds === curDate);
         const v = isCur ? day : normalize(yd[mm][dd]);
-        let hit = false;
+        let hit = 0;
         v.cats.forEach(c => {
           for(let i = c.tasks.length-1; i >= 0; i--){
             const x = c.tasks[i];
             if(!x.done && taskLine(x) === line){
               if(x.gcalId){ continue; } /* 캘린더 연결 업무는 비동기 삭제 확인 없이 로컬에서 먼저 지우지 않는다 */
-              c.tasks.splice(i,1); hit = true; removed++;
+              c.tasks.splice(i,1); hit++;
             }
           }
         });
         if(hit){
-          where.push(`${+mm}/${+dd}`);
           if(isCur){ markDirty(); renderCats(); }
           else{
             const clean = JSON.parse(JSON.stringify(v, (k2,v2)=>(k2==='open'||k2==='_ov')? undefined : v2));
+            clean.diary=packDiary(clean.diary);
             clean.updatedAt = Date.now();
-            try{ await dayRef(ds).set(clean); delete yearCache[y]; }catch(e){}
+            try{
+              if(!await saveOtherDayWithUndo(ds,yd[mm][dd],clean,'이월 업무 정리 직전'))continue;
+            }catch{continue}
           }
+          where.push(`${+mm}/${+dd}`);
+          removed+=hit;
         }
       }
     }
@@ -9621,60 +9756,50 @@ function dropDraft(ds){
   try{ Promise.resolve(idbDel(draftKey(ds))).catch(()=>{}); }catch(e){}
 }
 
-/* ── 기기 판본 기록(local version history) ────────────────────────────
-   서버 보관본은 통신·용량을 먹으므로 성기게 둘 수밖에 없는데, 정작 되돌리고 싶은 건
-   «방금 쓰던 것»이다. 그 촘촘한 몫을 이 기기가 맡는다.
-   ▸ 저장할 때마다 한 벌씩 남긴다 — 타자를 멈추고 0.8초 뒤가 저장 시점이라,
-     이 간격이 곧 '한 문단 쓰고 쉰 지점'이 된다. 따로 초 단위 타이머를 돌릴 필요가 없다.
-   ▸ 서버에는 한 톨도 올리지 않는다(용량 0 · 통신 0).
-   ▸ 나이에 따라 솎아낸다. 방금 것은 촘촘히, 오래된 것은 성기게. */
+/* 기기의 수정 전후 기록을 날짜와 계정별로 직렬 저장한다. 최근 기록은 촘촘히, 삭제 직전은 따로 유지한다. */
 const histKey = ds => `hist:${USER.uid}:${ds}`;
-const HIST_MAX = 60;                     /* 안전 상한 — 곡선대로면 35벌 안팎 */
-/* 나이별로 이만큼 간격을 두고 하나씩만 남긴다 (밀리초). 마지막은 '이보다 오래되면 버림' */
-const HIST_STEPS = [
-  [2*60*1000,        0],                 /* 최근 2분 — 전부 */
-  [10*60*1000,   30*1000],               /* 2~10분 — 30초 간격 */
-  [60*60*1000,  5*60*1000]               /* 10분~1시간 — 5분 간격 */
-];                                        /* 1시간 넘으면 버림 */
-function thinHist(list, now){
-  const out = [], seen = new Set();
-  for(const v of list.slice().sort((a,b) => b.ts - a.ts)){
-    const age = now - v.ts;
-    const step = HIST_STEPS.find(([lim]) => age < lim);
-    if(!step) continue;                                   /* 1시간 넘음 — 버린다 */
-    const bucket = step[1] ? 'b' + Math.floor(v.ts / step[1]) : 'a' + v.ts;
-    if(seen.has(bucket)) continue;
-    seen.add(bucket); out.push(v);
-    if(out.length >= HIST_MAX) break;
+const HIST_MAX=60;
+const localHistWrites=new Map();
+function thinHist(list,now){
+  const sorted=list.filter(v=>v && v.data && now-v.ts<UNDO_RISK_AGE).sort((a,b)=>b.ts-a.ts);
+  const reserved=sorted.filter(v=>isRiskyWhy(v.why)).slice(0,12);
+  const keep=new Set(reserved),seen=new Set();
+  for(const v of sorted){
+    if(keep.size>=HIST_MAX)break;
+    const age=now-v.ts;
+    const step=age<120000?1:age<600000?30000:age<3600000?300000:age<86400000?3600000:86400000;
+    const bucket=step+'-'+Math.floor(v.ts/step);
+    if(!seen.has(bucket))keep.add(v);
+    seen.add(bucket);
   }
-  return out;
+  return sorted.filter(v=>keep.has(v));
 }
-/* 저장 직전 모습을 이 기기에 한 벌 남긴다. 실패해도 저장은 그대로 진행한다. */
-async function pushLocalVer(ds, snapshot){
-  if(!USER || !ds || !snapshot) return;
-  try{
-    const list = (await idbGet(histKey(ds))) || [];
-    const now = Date.now();
-    /* thinHist 가 최신순으로 정렬해 두므로 «마지막»이 아니라 «가장 새 것»과 견줘야 한다 */
-    const last = list.reduce((a,b) => (!a || b.ts > a.ts) ? b : a, null);
-    /* 저장할 때마다 updatedAt 이 바뀌므로 그것만 빼고 견준다 — 안 그러면 같은 글도 매번 쌓인다 */
-    const same = o => { try{ const c = Object.assign({}, o); delete c.updatedAt; return JSON.stringify(c); }
-                        catch(e){ return String(Math.random()); } };
-    const body = JSON.stringify(snapshot);
-    if(last && same(last.data) === same(snapshot)) return;   /* 달라진 게 없으면 남기지 않는다 */
-    list.push({ts: now, data: JSON.parse(body)});
-    await idbSet(histKey(ds), thinHist(list, now));
-    noteHistDate(ds);
-  }catch(e){}
+function pushLocalVer(ds,snapshot,why='자동 저장'){
+  if(!USER || !ds || !snapshot) return Promise.resolve(false);
+  const user=USER,key=histKey(ds),data=JSON.parse(JSON.stringify(snapshot)),ts=Date.now();
+  const work=(localHistWrites.get(key)||Promise.resolve()).then(async()=>{
+    const list=(await idbGet(key))||[];
+    const last=list.reduce((a,b)=>!a||a.ts<b.ts?b:a,null);
+    if(last && undoSignature(last.data)===undoSignature(data)){
+      if(isRiskyWhy(why) || !last.why || last.why==='자동 저장') last.why=why;
+      last.ts=Math.max(ts,last.ts);
+    }else list.unshift({ts:Math.max(ts,(last?.ts||0)+1),data,why});
+    await idbSet(key,thinHist(list,ts));
+    if(user===USER)noteHistDate(ds);
+    return true;
+  }).catch(()=>false);
+  localHistWrites.set(key,work);
+  work.then(()=>{if(localHistWrites.get(key)===work)localHistWrites.delete(key)});
+  return work;
 }
 async function getLocalVers(ds){
   if(!USER || !ds) return [];
+  const key=histKey(ds);
   try{
-    const list = (await idbGet(histKey(ds))) || [];
-    const kept = thinHist(list, Date.now());
-    if(kept.length !== list.length) idbSet(histKey(ds), kept).catch(()=>{});
-    return kept.sort((a,b) => b.ts - a.ts);
-  }catch(e){ return []; }
+    await localHistWrites.get(key);
+    const list=(await idbGet(key))||[];
+    return thinHist(list,Date.now());
+  }catch{return []}
 }
 function dropLocalVers(ds){ try{ Promise.resolve(idbDel(histKey(ds))).catch(()=>{}); }catch(e){} }
 /* 판본이 남아 있는 날짜 목록 — IndexedDB 는 열쇠를 훑을 수단이 마땅치 않아 따로 적어 둔다 */
@@ -9707,7 +9832,7 @@ async function addPending(item){ try{ const p = await getPending(); if(!p.includ
 async function removePending(item){ try{ const p = await getPending(); const i = p.indexOf(item); if(i>=0){ p.splice(i,1); await idbSet(pendKey(), p); } }catch(e){} }
 
 async function syncPending(){
-  if(!USER || _syncing) return;
+  if(!USER || _syncing || undoWriting) return;
   _syncing = true;
   try{
     const pend = await getPending();
@@ -9749,13 +9874,18 @@ async function syncPending(){
           if(w){
             const ts = w.__ts || 0;
             const data = w.data!==undefined? w.data : w;
-            let serverTs = 0;
-            try{ const t = await dayRef(ds).child('updatedAt').get(); serverTs = t.exists()? t.val() : 0; }catch(e){}
-            if(ts >= serverTs){                          // 기기 임시본이 최신일 때만 서버에 반영
-              if(w.__del || data === null) await dayRef(ds).remove();
-              else await dayRef(ds).set(data);
+            const user=USER, ref=dayRef(ds);
+            const before=(await withTimeout(ref.get(),6000)).val();
+            if(user!==USER || undoWriting)continue;
+            const next=w.__del || data===null ? null : data;
+            if(ts >= (before?.updatedAt||0) && undoSignature(before||{})!==undoSignature(next||{})){
+              if(before && !await pushUndo(ds,before,'동기화 직전'))continue;
+              if(!await replaceDayIfUnchanged(ref,before,next,()=>USER===user && !undoWriting))continue;
+              if(user!==USER)continue;
+              if(before)pushLocalVer(ds,before,'동기화 직전');
+              patchYearCache(ds,next);
+              if(ds===dayOwner && !dirty && !saveInFlight && (next?.updatedAt||0)===curTs)dayBase=next;
             }
-            delete yearCache[+ds.slice(0,4)];
           }
           await idbDel(dayKey(ds));                      // 처리 후 기기 임시본은 항상 삭제
         }
@@ -10060,6 +10190,7 @@ function armLock(){
   lockTimer = setTimeout(() => {
     diaryUnlocked = false; arcDiary = false;
   window.Desk?.locked();
+  if(!$('undoModal').classList.contains('hidden')&&!undoWriting)closeUndo();
     $('arcLockBtn').classList.add('hidden');
     $('diaryModal').classList.add('hidden');
     closeDiaryPage({flush:false, lock:false});            /* 저장을 보내고 곧바로 접는다 */
@@ -10071,6 +10202,7 @@ function lockDiaryNow(){
   disarmLock();
   diaryUnlocked = false; arcDiary = false;
   window.Desk?.locked();
+  if(!$('undoModal').classList.contains('hidden')&&!undoWriting)closeUndo();
   $('arcLockBtn').classList.add('hidden');
   $('diaryModal').classList.add('hidden');
   closeDiaryPage({flush:false, lock:false});             /* 잠그면 페이지도 반드시 접는다 */
@@ -10385,18 +10517,18 @@ function attachDayListener(dateStr){
   const stampRef = dayRef(dateStr).child('updatedAt');
   let busy = false;
   dayCb = async snap => {
-    if(window.Pocket?.busy||curDate !== dateStr) return;  // 이동 중에는 이전 이벤트 무시
+    if(window.Pocket?.busy||undoWriting||curDate !== dateStr) return;  // 이동 중에는 이전 이벤트 무시
     const ts = (snap.exists() ? +snap.val() : 0) || 0;
-    if(ts === curTs || ts === lastSelfTs) return;         // 내가 쓴 것/이미 반영된 것
+    if(ts === curTs || (ts && ts === lastSelfTs)) return;         // 내가 쓴 것/이미 반영된 것
     if(busy) return;
     busy = true;
     let v = null;
     try{ const full = await dayRef(dateStr).get(); v = full.exists()? full.val() : null; }
     catch(e){ busy = false; return; }
     busy = false;
-    if(curDate !== dateStr) return;                       // 읽는 사이 날짜가 바뀌었으면 버린다
+    if(undoWriting || window.Pocket?.busy || curDate !== dateStr || dayRefListening !== stampRef) return;
     const ts2 = (v && v.updatedAt) || 0;
-    if(ts2 === curTs || ts2 === lastSelfTs) return;
+    if(ts2 === curTs || (ts2 && ts2 === lastSelfTs)) return;
     if(dirty || saveInFlight || isEditing()){                             // 작성 중 → 덮어쓰지 않고 알림만
       pendingRemote = v;
       $('saveState').innerHTML = '⟳ 다른 기기에서 이 날짜를 수정했어요 — <u>눌러서 불러오기</u>';
@@ -10410,6 +10542,8 @@ function attachDayListener(dateStr){
   attachBoxListeners();
 }
 function applyRemote(v, ts){
+  if(dayBase) pushLocalVer(curDate,dayBase,'다른 기기 변경 직전');
+  dayBase = v ? JSON.parse(JSON.stringify(v)) : null;
   day = v ? normalize(v) : emptyDay();
   curTs = ts || ((v && v.updatedAt) || 0);
   pendingRemote = null;
@@ -12884,9 +13018,9 @@ function ovAddGoal(){
   if(el){ el.scrollIntoView({behavior:'smooth', block:'center'}); el.focus(); }
 }
 </script>
-<script src="./diary-desk.js?v=20261230.5"></script>
-<script src="./diary-links.js?v=20261230.5"></script>
-<script src="./diary-pocket.js?v=20261230.5"></script>
-<script src="./diary-paper.js?v=20261230.5"></script>
+<script src="./diary-desk.js?v=20261230.6"></script>
+<script src="./diary-links.js?v=20261230.6"></script>
+<script src="./diary-pocket.js?v=20261230.6"></script>
+<script src="./diary-paper.js?v=20261230.6"></script>
 </body>
 </html>

@@ -53,9 +53,19 @@
     try {
       const sets = await Promise.all(['saved', 'trash'].map(read));
       const lines = new Map();
-      for (const rec of sets.flatMap((o) => Object.values(o))) lines.set(line(rec.task), rec.date);
+      for (const rec of sets.flatMap((o) => Object.values(o))) {
+        const k = line(rec.task),
+          prev = lines.get(k);
+        if (!prev || rec.date > prev.date || (rec.date === prev.date && rec.at > prev.at)) lines.set(k, rec);
+      }
       for (const s of sources)
-        for (const c of s.data.cats) c.tasks = c.tasks.filter((t) => !(lines.get(line(t)) >= s.date));
+        for (const c of s.data.cats)
+          c.tasks = c.tasks.filter((t) => {
+            const removed = lines.get(line(t));
+            return (
+              !removed || removed.date < s.date || (removed.date === s.date && removed.at < s.data.restoredAt)
+            );
+          });
     } catch {
       toast('보관함을 확인하지 못했어요. 이월할 항목을 확인해 주세요.');
     }
@@ -123,18 +133,20 @@
         fail('다른 기기의 목록이 달라요. 새로고침 후 다시 시도해 주세요.');
     }
   }
-  async function commit(box, next, updates, check) {
+  async function commit(box, next, updates, check, why = '내용이 바뀌기 직전') {
     check();
     const ds = curDate,
       stamp = Math.max(Date.now(), curTs + 1),
       old = lastSelfTs;
-    let clean = copy(next);
+    let clean = copy(next),
+      undo;
     if (box === 'day') {
       clean.diary = packDiary(clean.diary);
       if (!clean.cats.length) clean.prioOrder = [];
       if (isDayEmpty(clean)) clean = null;
       else clean.updatedAt = stamp;
       updates[ds.replaceAll('-', '/')] = clean;
+      undo = stageUndo(updates, ds, dayBase || {}, why);
       lastSelfTs = clean ? stamp : 0;
     } else {
       updates[box] = clean.length ? clean : null;
@@ -149,6 +161,10 @@
     check();
     if (box === 'day') {
       if (ds !== curDate) return;
+      if (undo.user === USER) {
+        finishUndo(undo).catch(() => {});
+        pushLocalVer(ds, dayBase || {}, why);
+      }
       dayBase = clean;
       curTs = lastSelfTs;
       day = normalize(clean || {});
@@ -217,9 +233,9 @@
           : '휴지통으로 옮길까요?';
     const desc =
       (whole
-        ? ds + '의 일기·메모·회의록과 기타 내용은 휴지통에서 복원할 수 없어요. '
+        ? ds + '의 전체 내용은 ‘이 날짜 되돌리기’에 보관해요. '
         : cat
-          ? '카테고리 자체와 카테고리 메모는 삭제돼요. '
+          ? '카테고리와 메모는 ‘이 날짜 되돌리기’에 보관해요. '
           : '') +
       (archive
         ? '세부 내용과 시각은 유지하고, 꺼낼 때 오늘 날짜로 옮겨요. 기존 기한은 비워요.'
@@ -279,7 +295,14 @@
         next.cats = next.cats.filter((c) => c.tasks.length || !autoDoneBoxOf(c));
         next.prioOrder = (next.prioOrder || []).filter((x) => !ids.has(x));
       }
-      await commit(box, next, changes, check);
+      const why = whole
+        ? '전체 삭제 직전'
+        : cat
+          ? '카테고리 삭제 직전'
+          : archive
+            ? '업무 보관 직전'
+            : '업무 삭제 직전';
+      await commit(box, next, changes, check, why);
       Object.assign((cache[kind] ||= {}), records);
       Desk.close();
       $('settingsMenu').classList.add('hidden');
@@ -512,7 +535,7 @@
       return true;
     });
   }
-  async function open(kind = 'saved') {
+  async function open(kind = 'saved', forDay = '') {
     if (!USER || !dayReady || busy) return;
     const n = ++seq;
     $('settingsMenu').classList.add('hidden');
@@ -521,7 +544,9 @@
     Desk.show(title, '<p>기록을 꺼내고 있어요…</p>', 'pocket');
     let rows;
     try {
-      rows = Object.entries(await read(kind)).sort((a, b) => b[1].at - a[1].at);
+      rows = Object.entries(await read(kind))
+        .filter(([, r]) => !forDay || r.date === forDay)
+        .sort((a, b) => b[1].at - a[1].at);
     } catch {
       if (n === seq)
         $('deskBody').textContent = '목록을 불러오지 못했어요. 연결을 확인하고 다시 열어 주세요.';
@@ -538,7 +563,9 @@
       button('trash', '휴지통', trash ? 'active' : '') +
       '</div><p class="dx-tip">' +
       (trash
-        ? '삭제한 시각부터 30일 동안 원래 목록으로 복원할 수 있어요.'
+        ? forDay
+          ? forDay + ' 일지에서 삭제한 업무만 표시해요. 위의 휴지통을 누르면 전체를 볼 수 있어요.'
+          : '삭제한 시각부터 30일 동안 원래 목록으로 복원할 수 있어요.'
         : '오늘 날짜로 꺼냅니다. 시각과 메모, 첨부는 유지하고 이전 기한은 비워요.') +
       '</p><input id="pocketSearch" placeholder="제목, 메모, 카테고리 검색" aria-label="업무 검색"><div id="pocketRows" class="' +
       kind +

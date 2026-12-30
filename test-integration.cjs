@@ -25,7 +25,7 @@ const data = {},
       return {
         get: async () => {
           calls.push('get ' + path);
-          const v = /taskDrawers\/(trash|saved)$/.test(path)
+          const v = /taskDrawers\/(trash|saved)$|\/undo(?:Idx)?\/[^/]+$/.test(path)
             ? Object.fromEntries(
                 Object.entries(data)
                   .filter(([k, x]) => k.startsWith(path + '/') && x)
@@ -873,6 +873,167 @@ async function view(v) {
   assert.equal(periodText(), w.DiaryCore.period(ds, 'month').join(' – '));
   assert(text().includes('복사 테스트'));
   console.log('OK selective copy to today, independent progress, original, merge and carry deduplication');
+  // In-memory day and local version store. No contact with user accounts.
+  const kv = new Map();
+  w.idbGet = async (k) => structuredClone(kv.get(k));
+  w.idbSet = async (k, v) => kv.set(k, structuredClone(v));
+  w.idbDel = async (k) => kv.delete(k);
+  const originalDay = {
+    updatedAt: 1234,
+    note: '기록 전',
+    memo: '이전 메모',
+    dnote: '비공개 일기 메모',
+    diary: [{ t: 'text', v: '일기 원본' }],
+    cond: 4,
+    mood: 3,
+    cats: [
+      {
+        id: 'original',
+        name: '테스트',
+        note: '카테고리 원본',
+        tasks: [
+          {
+            id: 'gone-task',
+            text: '되살릴 업무',
+            note: '삭제 전 퀵메모',
+            status: 'doing',
+            due: ds,
+            time: '08:00',
+            timeDay: ds,
+            deadline: ds,
+            files: [{ id: 'f', name: 'test-file' }],
+            plus: { next: '다음 행동', log: [{ id: 'log', type: 'progress', date: ds, note: '진척 1' }] },
+          },
+        ],
+      },
+    ],
+    notes: [{ id: 'meeting', title: '회의 제목', body: '회의 원문' }],
+    rests: [{ s: Date.now() - 60000, e: Date.now() }],
+    prioOrder: ['gone-task'],
+  };
+  data[path] = structuredClone(originalDay);
+  await run('loadDay(curDate)');
+  await view('list');
+  const snapshots = (date) =>
+    Object.entries(data)
+      .filter(([k, v]) => v && k.startsWith(root + 'undo/' + date + '/'))
+      .map(([, v]) => v);
+  const openUndo = async () => {
+    click('#undoBtn');
+    await wait(90);
+    assert(!hidden('undoModal'));
+  };
+  async function restoreFirst() {
+    click('#undoList details[open] .undo-prev button');
+    await wait(250);
+    assert(hidden('undoModal'), el('toast').textContent);
+  }
+  run('askConfirm=async()=>true');
+  const taskToDelete = row('gone-task').t;
+  const counts = [posts.length, changes.length];
+  assert(await w.Pocket.move([taskToDelete], 'trash'));
+  assert(!row('gone-task'));
+  assert(
+    snapshots(ds).some(
+      (r) => r.why === '업무 삭제 직전' && r.data?.cats?.[0]?.tasks?.[0]?.note === '삭제 전 퀵메모',
+    ),
+  );
+  await openUndo();
+  assert(el('undoList').textContent.includes('삭제 전 퀵메모'));
+  assert(el('undoList').textContent.includes('진척 1'));
+  assert(!el('undoList').textContent.includes('일기 원본'));
+  run('askConfirm=async()=>false');
+  click('#undoList details[open] .undo-prev button');
+  await wait(60);
+  assert(!hidden('undoModal') && !row('gone-task'));
+  run('askConfirm=async()=>true');
+  fail = root.slice(0, -1);
+  click('#undoList details[open] .undo-prev button');
+  await wait(80);
+  assert(!row('gone-task') && !hidden('undoModal'));
+  fail = '';
+  await restoreFirst();
+  assert.equal(el('desk').dataset.page, 'list');
+  assert.equal(row('gone-task').t.note, '삭제 전 퀵메모');
+  assert(data[path].updatedAt > originalDay.updatedAt);
+  assert.equal(w.undoSignature(data[path]), w.undoSignature(originalDay));
+  await run('loadDay(curDate)');
+  assert.equal(row('gone-task').t.files[0].name, 'test-file');
+  const carrySource = { date: ds, data: w.normalize(data[path]) };
+  await w.Pocket.omit([carrySource]);
+  assert.equal(carrySource.data.cats[0].tasks.length, 1);
+  assert.deepEqual([posts.length, changes.length], counts);
+  await openUndo();
+  assert(d.querySelector('#undoList details[open] strong').textContent.includes('되돌리기 직전'));
+  await restoreFirst();
+  assert(!row('gone-task'));
+  await openUndo();
+  await restoreFirst();
+  assert(row('gone-task'));
+  console.log('OK deleted task, cancel, backup failure, exact date restore, reload, carry and redo');
+  await w.Desk.edit(row('gone-task'));
+  const qm = d.querySelector('#catList .qnote');
+  qm.value = '새로 입력한 메모';
+  qm.dispatchEvent(new w.Event('input', { bubbles: true }));
+  await openUndo();
+  assert(el('undoList').textContent.includes('삭제 전 퀵메모'));
+  assert.equal(data[path].cats[0].tasks[0].note, '새로 입력한 메모');
+  await restoreFirst();
+  assert.equal(row('gone-task').t.note, '삭제 전 퀵메모');
+  const catToDelete = row('gone-task').c;
+  assert(await w.Pocket.move(catToDelete.tasks, 'trash', catToDelete));
+  await openUndo();
+  assert(el('undoList').textContent.includes('카테고리 삭제 직전'));
+  await restoreFirst();
+  assert.equal(row('gone-task').c.note, '카테고리 원본');
+  assert(await w.Pocket.move([row('gone-task').t], 'trash', null, true));
+  assert(!data[path]);
+  await openUndo();
+  assert(el('undoList').textContent.includes('전체 삭제 직전'));
+  await restoreFirst();
+  assert.equal(w.undoSignature(data[path]), w.undoSignature(originalDay));
+  assert.equal(el('memoText').value, '이전 메모');
+  await openUndo();
+  assert(d.querySelector('#undoList details[open] .undo-prev button').textContent.includes('빈 상태'));
+  await restoreFirst();
+  assert(!data[path]);
+  await openUndo();
+  await restoreFirst();
+  assert.equal(w.undoSignature(data[path]), w.undoSignature(originalDay));
+  console.log('OK quick memo edits, category and full deletion, empty snapshot and second restore');
+  const another = run('DiaryCore.shift(todayStr(),-3)');
+  const anotherPath = root + another.replaceAll('-', '/');
+  const saved = { note: '과거 일지', memo: '다른 날짜 메모', updatedAt: 31 };
+  data[root + 'undo/' + another + '/123456789'] = { why: '이전 기록', data: saved };
+  const untouched = structuredClone(data[path]);
+  await openUndo();
+  click('#undoPrev');
+  click('#undoPrev');
+  click('#undoPrev');
+  await wait();
+  assert(el('undoList').textContent.includes('다른 날짜 메모'));
+  await restoreFirst();
+  assert.equal(run('curDate'), another);
+  assert.equal(data[anotherPath].memo, saved.memo);
+  assert.deepEqual(data[path], untouched);
+  assert.equal(el('memoText').value, saved.memo);
+  console.log('OK rapid date changes and correct destination for a legacy snapshot');
+  const conflict = structuredClone(data[anotherPath]);
+  data[anotherPath] = { ...conflict, updatedAt: conflict.updatedAt + 1, memo: '동시 수정' };
+  assert.equal(await w.replaceDayIfUnchanged(db.ref(anotherPath), conflict, originalDay, () => true), false);
+  assert.equal(data[anotherPath].memo, '동시 수정');
+  assert(w.sameUndoValue({ note: 'a', memo: 'b' }, { memo: 'b', note: 'a' }));
+  await run('loadDay(todayStr())');
+  await openUndo();
+  click('#undoTrash');
+  await wait();
+  assert(el('pocketRows').textContent.includes('되살릴 업무'));
+  assert(!hidden('deskModal'));
+  click('#deskClose');
+  const hist = await w.getLocalVers(ds);
+  assert(hist.some((x) => x.data?.cats?.[0]?.tasks?.[0]?.note === '삭제 전 퀵메모'));
+  assert(w.thinHist(hist, Date.now() + 31 * 86400000).length === 0);
+  console.log('OK concurrent write guard, date-filtered trash and local version retention');
   await auth.cb(null);
   assert(el('desk').hidden);
   assert.equal(errors.length, 0);

@@ -1,13 +1,13 @@
 /* Cache the static Diary files as one version. User data and API responses stay out. */
-const VERSION = 'diary-v2-20261230-5';
+const VERSION = 'diary-v2-20261230-6';
 const SHELL = [
   './diary.html',
-  './diary-core.js?v=20261230.5',
-  './diary-desk.js?v=20261230.5',
-  './diary-pocket.js?v=20261230.5',
-  './diary-links.js?v=20261230.5',
-  './diary-paper.js?v=20261230.5',
-  './diary-desk.css?v=20261230.5',
+  './diary-core.js?v=20261230.6',
+  './diary-desk.js?v=20261230.6',
+  './diary-pocket.js?v=20261230.6',
+  './diary-links.js?v=20261230.6',
+  './diary-paper.js?v=20261230.6',
+  './diary-desk.css?v=20261230.6',
 ];
 const ASSETS = [
   './manifest.json',
