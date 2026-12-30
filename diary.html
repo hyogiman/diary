@@ -473,7 +473,6 @@ body.diary-page #fabStamp{bottom:calc(76px + env(safe-area-inset-bottom))}
    여기서는 body.resting 이 빠지는 순간 모든 것이 저절로 원래대로 돌아온다. */
 #restDock{position:fixed;left:18px;bottom:calc(26px + env(safe-area-inset-bottom));
   z-index:131;display:flex;align-items:center;gap:8px}
-body:not(.resting) #restDock{display:none}
 body.diary-page #restDock{bottom:calc(76px + env(safe-area-inset-bottom))}
 #fabRest{height:44px;padding:0 15px;border-radius:999px;background:var(--field);color:var(--ink);
   border:1.5px solid var(--rule);box-shadow:0 6px 18px rgba(40,25,10,.18);transition:.15s;
@@ -596,6 +595,13 @@ mark{background:var(--mark-bg);color:var(--mark-ink);border-radius:3px;padding:0
   .dl-when{margin-left:0;width:100%}
   .done-lib-card{padding:12px}
 }
+#schedOpen{position:fixed;right:0;top:50%;transform:translateY(-50%);z-index:110;
+  background:var(--card);border:1.5px solid var(--rule);border-right:none;
+  border-radius:12px 0 0 12px;padding:14px 7px;box-shadow:-3px 0 12px rgba(120,80,40,.16);
+  display:flex;flex-direction:column;align-items:center;gap:5px;transition:.15s}
+#schedOpen:hover{background:var(--paper-deep);padding-right:10px}
+#schedOpen .sh-arrow{font-size:1.15rem;font-weight:800;color:var(--accent);line-height:1}
+#schedOpen .sh-txt{writing-mode:vertical-rl;font-size:.72rem;font-weight:800;color:var(--accent-deep);letter-spacing:.08em}
 #schedDrawer{position:fixed;inset:0;z-index:120}
 #schedBackdrop{position:absolute;inset:0;background:rgba(40,25,10,.35);opacity:0;transition:opacity .25s}
 #schedDrawer.on #schedBackdrop{opacity:1}
@@ -1047,8 +1053,6 @@ body[data-theme="dark"] .tl-ev.task{background:#453A26;border-color:#E0A33E;colo
 .delay-action-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:12px}
 .delay-action-row button{min-width:0;padding:11px 8px;border-radius:10px;border:1.5px solid var(--rule);
   font-size:.82rem;font-weight:800;transition:.13s}
-#delayComplete{background:#EAF6EE;border-color:#B4D6BE;color:#347247}
-#delayComplete:hover{background:#DDF0E3;border-color:#79B68B}
 #delayDoing{background:#EEF1FC;border-color:#B9C4EE;color:#3A57C8}
 #delayDoing.on{background:#3A57C8;border-color:#3A57C8;color:#fff}
 #delayClose{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -1663,7 +1667,7 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
-<link rel="stylesheet" href="./diary-desk.css?v=20261230.3">
+<link rel="stylesheet" href="./diary-desk.css?v=20261230.4">
 </head>
 
 <body>
@@ -1691,11 +1695,21 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
         <button class="tab" id="moreBtn" aria-haspopup="dialog" aria-controls="moreMenu">더보기<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"/></svg></button>
       </nav>
       <div class="icon-group">
-        <button class="icon-btn" id="openPocket" title="보관함" aria-label="보관함">
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="var(--tea)" d="M4 8h16v11q0 2-2 2H6q-2 0-2-2Z"/><rect x="2.5" y="3.5" width="19" height="5" rx="1.5" fill="var(--card)"/><path d="M9 12.5h6"/></svg>
+        <button class="icon-btn" id="diaryBtn" title="일기장과 컨디션" aria-label="일기장과 컨디션">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3.5" y="3" width="17" height="18" rx="3" fill="var(--blush)"/><path d="M7.5 3v18M14 15l-3-3.2c-2-2.6 1.3-5 3-2.4 1.8-2.6 5.1-.2 3.1 2.4Z" fill="var(--card)"/></svg>
         </button>
-        <button class="icon-btn" id="openTrash" title="휴지통 · 30일" aria-label="휴지통">
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="var(--blush)" d="m5 6 1 13q.2 2 2 2h8q1.8 0 2-2l1-13Z"/><path d="M3 6h18M9 6V4q0-1.5 1.5-1.5h3Q15 2.5 15 4v2m-5.5 4 .4 7m4.6-7-.4 7"/></svg>
+        <button class="icon-btn" id="stickyBtn" title="포스트잇 추가" aria-label="포스트잇 추가">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="var(--tape)" d="M6 3.5h12q2.5 0 2.5 2.5v8L14 20.5H6q-2.5 0-2.5-2.5V6Q3.5 3.5 6 3.5Z"/><path d="M14 20v-4q0-2 2-2h4M8 8h8M8 11.5h4"/></svg>
+          <span class="icon-badge hidden" id="stickyCount"></span>
+        </button>
+        <button class="icon-btn" id="memoBankBtn" title="장기 메모" aria-label="장기 메모">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4.5" y="3.5" width="16" height="17.5" rx="2.5" fill="var(--card)"/><path d="M13 3.5V12l2.5-2 2.5 2V3.5Z" fill="var(--tea)"/><path d="M3 8h4m-4 4h4m-4 4h4m4 0h5"/></svg>
+        </button>
+        <button class="icon-btn" id="noteTopBtn" title="회의록 추가" aria-label="회의록 추가">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="17" rx="2.5" fill="var(--card)"/><rect x="8.5" y="2.5" width="7" height="4" rx="1.5" fill="var(--tape)"/><path d="M8 11h8m-8 4h3m5-1v5m-2.5-2.5h5"/></svg>
+        </button>
+        <button class="icon-btn" id="openPocket" title="보관함 · 휴지통" aria-label="보관함과 휴지통" aria-haspopup="dialog">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="var(--tea)" d="M4 8h16v11q0 2-2 2H6q-2 0-2-2Z"/><rect x="2.5" y="3.5" width="19" height="5" rx="1.5" fill="var(--card)"/><path d="M9 12.5h6"/></svg>
         </button>
         <button class="icon-btn" id="settingsBtn" title="설정" aria-label="설정" aria-haspopup="dialog" aria-controls="settingsMenu">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="var(--tape)" d="m9.5 4 .8-2h3.4l.8 2 2 .9 2-.7 2.3 2.5-.9 2 .8 1.9 1.8.8v3l-2.2.8-.8 1.7.6 2-2.5 2-1.9-1-1.9.6-.9 1.8h-3l-.8-2-1.9-1-2 .6-2.1-2.5.9-1.9-.7-1.9-1.8-.8V10l2-.9.9-2-.6-2 2.5-2 1.9 1Z"/><circle cx="12" cy="12" r="3.6" fill="var(--card)"/></svg>
@@ -1824,6 +1838,9 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
     <button id="fabGoal" title="목표 추가">＋ 목표</button>
   </div>
 
+  <button id="schedOpen" title="시간표 열기" aria-label="시간표 열기" aria-expanded="false" aria-controls="schedDrawer">
+    <span class="sh-arrow" aria-hidden="true">‹</span><span class="sh-txt">시간표</span>
+  </button>
   <div id="schedDrawer" class="hidden">
     <div id="schedBackdrop"></div>
     <aside id="schedPanel">
@@ -1948,12 +1965,12 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
 </div>
 <div id="delayModal" class="hidden">
   <div class="bk-card" style="max-width:520px">
-    <h3>⏳ 지연사유 기록</h3>
+    <h3>진척과 지연 사유</h3>
     <div class="dl-task" id="delayTitle"></div>
     <div class="dl-sub" id="delaySub"></div>
 
     <div id="delayEdit" class="hidden">
-<label id="deskKind" hidden>이번 기록<select id="deskKindInput"><option value="">사유로 구분</option><option value="normal">정상 완료</option><option value="partial">계획 분량 달성</option><option value="progress">진행 중</option><option value="late">착수 지연</option><option value="missed">미착수</option><option value="overrun">소요시간 초과</option><option value="external">외부 요인</option><option value="change">일정 변경</option></select></label>
+<label id="deskKind" hidden>이번 기록<select id="deskKindInput"><option value="">사유로 구분</option><option value="normal">지연 없음</option><option value="partial">계획 분량 달성</option><option value="progress">진행 중</option><option value="late">착수 지연</option><option value="missed">미착수</option><option value="overrun">소요시간 초과</option><option value="external">외부 요인</option><option value="change">일정 변경</option></select></label>
       <div class="dl-which" id="delayWhich"></div>
 
       <div class="dl-sec">실제 업무시간 <span class="dl-opt">(적지 않아도 괜찮아요)</span></div>
@@ -1976,7 +1993,8 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
         <span class="dl-opt">분</span>
       </div>
 
-      <div class="dl-sec">무엇 때문에 미뤄졌나요?</div>
+      <label class="dl-extra"><input type="checkbox" id="delayExtra"> 타이머로 측정한 시간에 추가로 합산</label>
+      <div class="dl-sec">지연 사유 <span class="dl-opt">해당하는 경우만 선택</span></div>
       <div class="dl-chips" id="delayChips"></div>
       <div id="delayAskWrap" class="hidden">
         <div class="dl-ask" id="delayAsk"></div>
@@ -1991,9 +2009,8 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
     </div>
 
     <div class="delay-action-row hidden" id="delayActions">
-      <button type="button" id="delayComplete">✓ 업무 완료</button>
-      <button type="button" id="delayDoing">◐ 진행중 저장</button>
-      <button type="button" id="delayClose">⏳ 지연으로 저장</button>
+      <button type="button" id="delayDoing">진행중으로 저장</button>
+      <button type="button" id="delayClose">저장하고 닫기</button>
     </div>
     <div class="set-list hidden" id="delayHistoryCloseWrap" style="margin-top:12px">
       <button class="btn-line" id="delayHistoryClose" style="border-style:dashed">닫기</button>
@@ -2122,26 +2139,15 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
           <button id="tabGoal">목표</button>
           <button data-act="view" data-val="projects">프로젝트</button>
           <button data-act="view" data-val="queue">대기함</button>
-          <button id="schedOpen">시간표</button>
-          <button id="menuRest">휴식 시작</button>
           <button data-act="urgent">돌발 업무 추가</button>
+          <button data-act="view" data-val="find">업무·메모 찾기</button>
+          <button data-act="view" data-val="brief">브리핑</button>
         </div>
       </section>
       <section>
-        <h3>기록과 메모</h3>
+        <h3>기록과 돌아보기</h3>
         <div class="menu-grid">
           <button id="tabArchive">기록</button>
-          <button id="diaryBtn">일기와 컨디션</button>
-          <button data-act="view" data-val="find">업무·메모 찾기</button>
-          <button id="stickyBtn">포스트잇 추가<span class="icon-badge hidden" id="stickyCount"></span></button>
-          <button id="memoBankBtn">장기 메모</button>
-          <button id="noteTopBtn">회의록 추가</button>
-        </div>
-      </section>
-      <section>
-        <h3>돌아보기와 공유</h3>
-        <div class="menu-grid">
-          <button data-act="view" data-val="brief">브리핑</button>
           <button data-act="view" data-val="review">회고</button>
           <button data-act="view" data-val="trend">생활 흐름</button>
           <button data-act="view" data-val="annual">성과 정리</button>
@@ -2393,7 +2399,7 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
 <div id="toast"></div>
 <input type="file" id="fileInput" class="hidden">
 
-<script src="./diary-core.js?v=20261230.3"></script>
+<script src="./diary-core.js?v=20261230.4"></script>
 <div id="deskModal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="deskTitle"><div class="dx-dialog"><header><h3 id="deskTitle"></h3><button id="deskClose" class="dx-btn">닫기</button></header><div id="deskBody"></div></div></div>
 <script>
 /* ═══════════════ ① Firebase 설정 — 본인 프로젝트 값으로 교체 ═══════════════ */
@@ -3100,10 +3106,9 @@ let dayOwner = null;   /* 지금 메모리에 올라온 day 가 어느 날짜의
 async function loadDay(dateStr, opts={}){
   if(window.Pocket?.busy){toast("저장을 마친 뒤 이동해 주세요.");return}
   window.Desk?.changeDay();
-  cancelAllCompletionHolds();              /* 3초 미확정 완료는 날짜 이동 시 저장하지 않는다 */
   const seq = ++dayLoadSeq;                       /* 빠르게 여러 번 눌러도 마지막 것만 반영 */
   dayReady = false;
-  for(const id of ['fabCat','noteTopBtn','diaryBtn','fabRest'])$(id).disabled=true;
+  for(const id of ['fabCat','noteTopBtn','diaryBtn','fabRest','schedOpen'])$(id).disabled=true;
   $('sheet').classList.add('loading');
   await flushSave();                              /* ① 보던 날짜에 먼저 저장 (순서를 바꾸면 안 됨) */
   if(seq !== dayLoadSeq) return;
@@ -3169,7 +3174,7 @@ async function loadDay(dateStr, opts={}){
   dayBase = v ? JSON.parse(JSON.stringify(v)) : null;   /* 되돌리기 기준 */
   curTs = (v && v.updatedAt) || 0;
   dayReady = true;
-  for(const id of ['fabCat','noteTopBtn','diaryBtn','fabRest'])$(id).disabled=false;
+  for(const id of ['fabCat','noteTopBtn','diaryBtn','fabRest','schedOpen'])$(id).disabled=false;
   $('sheet').classList.remove('loading');
   renderDate(); renderSheet();
   window.Desk?.activate();
@@ -3246,6 +3251,7 @@ function normDelays(v){
     reasonCode:       r.reasonCode || '',
     reasonDetail:     r.reasonDetail || '',
     actualStart:      r.actualStart || '',
+    extra:            !!r.extra,
     actualDuration:   Number.isFinite(+r.actualDuration) ? +r.actualDuration : 0,
     createdAt:        +r.createdAt || 0,
     updatedAt:        +r.updatedAt || 0
@@ -3814,31 +3820,7 @@ function taskOrder(list){
   });
 }
 
-/* ═══════════════ 완료 토글 3초 확정 ═══════════════
-   상태 토글은 '완료'를 지나 계속 순환할 수 있으므로, 완료에 들어온 순간의 시각을
-   메모리에 후보로 잡아 두고 3초 동안 그대로 머물렀을 때만 completedAt으로 확정한다.
-   3초 안에 다른 상태로 넘어가면 후보 시각은 버린다. */
-const COMPLETE_HOLD_MS = 3000;
-const completionHolds = new Map();
-function completionHoldOf(t){ return t && t.id ? (completionHolds.get(t.id) || null) : null; }
-function displayTaskStatus(t){ return completionHoldOf(t) ? 'done' : (t.status || 'wait'); }
-function cancelCompletionHold(t){
-  if(!t || !t.id) return null;
-  const rec = completionHolds.get(t.id) || null;
-  if(rec){ clearTimeout(rec.timer); completionHolds.delete(t.id); }
-  return rec;
-}
-function cancelAllCompletionHolds(){
-  completionHolds.forEach(rec => clearTimeout(rec.timer));
-  completionHolds.clear();
-}
-function boxHasCompletionHold(kind){
-  const arr = kind === 'priv' ? (priv||[]) : (inbox||[]);
-  if(!arr.length || !completionHolds.size) return false;
-  const ids = new Set(arr.map(x => x && x.id).filter(Boolean));
-  for(const id of completionHolds.keys()) if(ids.has(id)) return true;
-  return false;
-}
+function displayTaskStatus(t){ return t.done ? 'done' : (t.status && t.status!=='done' ? t.status : 'wait'); }
 function moveArr(arr,i,dir,save,rerender){ const j=i+dir; if(j<0||j>=arr.length) return; [arr[i],arr[j]]=[arr[j],arr[i]]; save(); rerender(); }
 
 /* ── 공용 업무 행: ctx = {arr, idx, save, rerender, cat|null, inbox?} ── */
@@ -3945,6 +3927,32 @@ function refreshTaskMeta(row, t, ctx){
     }
   }
 }
+/* 완료/취소는 노트에서만 처리한다. 목록의 상태 순환은 일정과 완료 시각에 손대지 않는다. */
+function bindTaskStatus(row,t,ctx){
+  const chip = row.querySelector('button.status-chip');
+  if(!chip) return;
+  chip.disabled = !!t.done;
+  chip.title = t.done ? '노트에서 완료를 취소할 수 있어요' : '대기 → 진행중 → 보류';
+  chip.onclick = () => {
+    if(!dayReady || t.done || !taskStillLive(t)) return;
+    const next = ({wait:'doing',doing:'hold',hold:'wait'})[t.status] || 'wait';
+    if(window.Desk && !Desk.beforeStatus(t,next)) return;
+    t.status = next;
+    ctx.save();
+    ctx.rerender();
+  };
+}
+async function reopenTask(t,ctx){
+  if(!dayReady || !t.done || !taskStillLive(t)) return;
+  if(DiaryLinks.has(t))return toast('캘린더 반영이 끝난 뒤 다시 시도해 주세요');
+  const origin = !ctx.inbox && (t.from || autoDoneBoxOf(ctx.cat));
+  if(origin) return uncompleteBack(t,ctx,origin,'wait');
+  t.status='wait'; t.done=false; t.doneAt=''; t.completedAt=0;
+  ctx.save(); renderAll();
+  if(!await saveNowConfirmed())return toast('저장 확인 전까지 Google 일정 반영을 보류했어요.');
+  if(taskStillLive(t)) await reflectTaskCompletion(t,ctx.cat);
+}
+const trashIcon = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15m-8 4 .3 7m3.7-7-.3 7"/></svg>';
 function taskRow(t, ctx){
   const st = STATUS.find(s=>s.k===displayTaskStatus(t)) || STATUS[0];
   const col = ctx.cat ? catColor(ctx.cat) : '#B08A5A';
@@ -3959,7 +3967,7 @@ function taskRow(t, ctx){
   row.style.paddingLeft = '7px';
   row.innerHTML = `
     <div class="task-left">
-      <button class="note-btn" title="상세 — 기한·실행 일정·목표·메모·첨부">📝${t.note.trim()? '<span class="dot"></span>':''}${t.files.length? `<span class="cnt">📎${t.files.length}</span>`:''}</button>
+      <button class="note-btn" aria-label="업무 상세와 퀵메모" aria-expanded="${!!t.open}" title="업무 상세 · 퀵메모 · 완료">📝${t.note.trim()? '<span class="dot"></span>':''}${t.files.length? `<span class="cnt">📎${t.files.length}</span>`:''}</button>
       <button class="status-chip ${st.cls}" title="상태 바꾸기">${st.label}</button>
       <div class="task-name-group">
         <input class="task-text" value="${esc(t.text)}" placeholder="－ 할 일을 적어 주세요" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
@@ -3972,70 +3980,13 @@ function taskRow(t, ctx){
       ${delayBtnHTML(t)}
       <div class="ctl">
         ${(ctx.inbox && prioMode)? (t.offPrio? '<button class="on-prio" title="우선순위로 올리기">↑</button>' : '<span class="ctl-gap"></span>') : ''}
-        <button class="pocket-store" title="보관함에 넣기" aria-label="보관함에 넣기">보관</button>
-        <button class="del" title="휴지통으로" aria-label="휴지통으로">✕</button>
+        <button class="del" title="휴지통으로" aria-label="휴지통으로">${trashIcon}</button>
       </div>
     </div>`;
   bindDelayBtn(row, t, ctx);
-  /* ★ 완료 체크박스는 없앴다 — 완료로 만드는 길은 아래 .status-chip 한 곳뿐이다.
-     예전에는 체크박스와 상태 토글이 각각 완료를 처리해서(규칙 ④ 위반),
-     어느 쪽으로 눌렀느냐에 따라 완료 시각이 다르게 남을 여지가 있었다. */
   row.querySelector('.task-text').addEventListener('input', e => { t.text=e.target.value; ctx.save(); });
   row.querySelector('.task-text').addEventListener('change', () => { if(t.gcalId) syncTaskToCalendar(t, ctx.cat); });
-  row.querySelector('.status-chip').onclick = async () => {
-    const shown = displayTaskStatus(t);
-    const i = STATUS.findIndex(s=>s.k===shown);
-    const next = STATUS[(i+1)%STATUS.length].k;
-    if(window.Desk&&!Desk.beforeStatus(t,next))return;
-
-    /* → 완료: 그 자리에서 확정한다.
-       예전에는 3초 동안 데이터를 건드리지 않고 화면만 '완료'로 보여 주다가
-       그 사이 목록을 다시 그리거나 날짜가 바뀌면 소리 없이 '보류'로 되돌아갔다.
-       기록을 잃지 않는 쪽이 훨씬 중요하므로 즉시 쓰고, 잘못 눌렀으면 한 번 더 눌러 되돌린다. */
-    if(next === 'done'){
-      cancelCompletionHold(t);
-      const meta = {doneAt:curDate, completedAt:Date.now()};
-      if(ctx.priv){ await completePriv(t, ctx.arr.indexOf(t), meta); return; }
-      if(ctx.inbox){ await completeInbox(t, ctx.arr.indexOf(t), meta); return; }
-      t.status = 'done'; t.done = true; t.doneAt = meta.doneAt; t.completedAt = meta.completedAt;
-      ctx.save(); ctx.rerender();
-      clearTimeout(saveTimer);
-      const diarySaved = await saveNow();
-      if(!diarySaved){ toast('Diary 서버 저장이 확인되지 않아 Calendar 완료 반영은 보류했어요'); return; }
-      await clearCarriedCopies(t, ctx.cat, meta.doneAt);
-      await reflectTaskCompletion(t, ctx.cat);
-      return;
-    }
-
-    /* 완료 후보에서 3초 안에 다음 상태로 넘어오면 후보 시각만 폐기한다. */
-    const pending = cancelCompletionHold(t);
-    const wasDone = !!t.done;
-
-    /* 완료 → 다른 상태로 풀 때, 자동 완료 칸에 담긴 업무는 원래 함으로 되돌린다.
-       체크박스(.chk)에만 있던 처리라 이 토글로 풀면 완료 칸에 그대로 남아 있었다. */
-    const backBox = wasDone && !ctx.inbox ? (t.from || autoDoneBoxOf(ctx.cat)) : '';
-    if(backBox){
-      uncompleteBack(t, ctx, backBox, next);
-      return;
-    }
-
-    t.status = next;
-    t.done = false;
-    t.doneAt = '';
-    t.completedAt = 0;
-    ctx.save(); ctx.rerender();
-
-    /* 이미 3초 확정이 끝난 완료를 다시 풀었을 때만 서버/Calendar에 해제를 반영한다. */
-    if(wasDone && !pending){
-      clearTimeout(saveTimer);
-      const diarySaved = await saveNow();
-      if(!diarySaved){
-        toast('Diary 서버 저장이 확인되지 않아 Calendar 상태 반영은 보류했어요');
-        return;
-      }
-      await reflectTaskCompletion(t, ctx.cat);
-    }
-  };
+  bindTaskStatus(row,t,ctx);
   /* 날짜는 상세(📝) 안에서만 고친다 — 목록에서는 보여 주기만 */
   row.querySelector('.note-btn').onclick = () => { t.open=!t.open; ctx.rerender(); };
   const tb = row.querySelector('.time-badge');
@@ -4049,7 +4000,6 @@ function taskRow(t, ctx){
     toast('우선순위로 올렸어요');
   };
   row.querySelector('.ctl .del').onclick=()=>Pocket.move([t],'trash');
-  row.querySelector('.pocket-store').onclick=()=>Pocket.move([t],'saved');
   if(t.open){
     const panel = document.createElement('div');
     panel.className = 'attach-panel';
@@ -4240,7 +4190,7 @@ function taskRow(t, ctx){
     row.appendChild(panel);
     grow(qn, 72);                                    // 열 때 내용 길이만큼 펼침
   }
-  window.Desk?.toolsFor(row,t);
+  window.Desk?.toolsFor(row,t,ctx);
   return row;
 }
 $('fabCat').onclick = () => {
@@ -4647,6 +4597,7 @@ function switchTab(mode){
   $('archiveView').classList.toggle('hidden', !arch);
   $('goalView').classList.toggle('hidden', !goal);
   $('fabCat').classList.toggle('hidden', !today);
+  $('schedOpen').classList.toggle('hidden', !today);
   $('fabGoal').classList.toggle('hidden', !goal);
   applyTheme();
   window.Desk?.syncTabs();
@@ -5086,14 +5037,14 @@ $('delayViewBtn').onclick = () => {
 /* ── 모달 ── */
 function openDelayModal(t, ctx){
   closeAllOverlays();
-  delayCtx = {t, ctx, ds: todayStr()};
+  delayCtx = {t, ctx, ds: isDelayedNow(t) ? todayStr() : curDate};
   delayOpenId = null;
   $('delayModal').classList.remove('hidden');
   renderDelayModal();
 }
 function closeDelayModal(){
   clearTimeout(delaySaveTimer);
-  if(delayCtx) saveDelay();                  /* 닫기 전에 남은 입력을 확정 */
+  if(delayCtx){ if(delayCtx.dirty) saveDelay(); window.Desk?.refreshHistory(delayCtx.t); }                  /* 닫기 전에 남은 입력을 확정 */
   delayCtx = null;
   $('delayModal').classList.add('hidden');
   refreshDelayButtons();
@@ -5107,8 +5058,7 @@ function closeDelayModalWithoutSave(){
 }
 function renderDelayModal(){
   if(!delayCtx) return;
-  const {t} = delayCtx;
-  const today = todayStr();
+  const {t, ds:today} = delayCtx;
   const live = isDelayedNow(t);
   const past = validDelays(t);
   const rec  = delayOf(t, today);
@@ -5120,8 +5070,8 @@ function renderDelayModal(){
   if(past.length) bits.push(`지금까지 ${past.length}회 기록`);
   $('delaySub').textContent = bits.join('  ·  ');
 
-  /* 오늘 지연 중이면 입력, 아니면 지난 기록 보기 */
-  const editable = live || (rec && rec.date === today);
+  /* 모래시계가 없어도 상세에서 진행 내역을 기록할 수 있다. */
+  const editable = !t.done || !!rec;
   const actionable = editable && !t.done;
   $('delayEdit').classList.toggle('hidden', !editable);
   $('delayHist').classList.toggle('hidden', !past.length);
@@ -5131,10 +5081,10 @@ function renderDelayModal(){
   if(editable){
     const cur = rec || {};
     $('delayWhich').textContent = isPastPlan(t)
-      ? `${+t.due.slice(5,7)}/${+t.due.slice(8,10)} 로 잡아 둔 일정이에요 — 그때 못 했다면 까닭을, 했다면 완료로 체크해 주세요`
+      ? `${+t.due.slice(5,7)}/${+t.due.slice(8,10)} 로 잡아 둔 일정이에요 — 해당 날짜의 상황을 적어 주세요`
       : live
         ? `오늘로 ${past.some(r=>r.date===today) ? past.length : past.length+1}번째 기록이에요`
-        : '오늘 기록을 보완할 수 있어요';
+        : today + ' 기록 · 완료 처리는 업무 상세에서 할 수 있어요.';
     /* 사유 칩 */
     const box = $('delayChips');
     if(!box.children.length){
@@ -5164,12 +5114,13 @@ function renderDelayModal(){
     requestAnimationFrame(() => grow($('delayDetail'), 64));
     /* 실제 업무시간 */
     $('delayStart').value = cur.actualStart || '';
+    $('delayExtra').checked = !!cur.extra;
     [...$('delayDur').children].forEach(b => b.classList.toggle('on', +b.dataset.m === +cur.actualDuration));
     $('delayDurIn').value = cur.actualDuration ? String(cur.actualDuration) : '';
     const ae = (cur.actualStart && cur.actualDuration)
       ? `${cur.actualStart}~${minToHHMM((+cur.actualStart.slice(0,2))*60 + (+cur.actualStart.slice(3,5)) + (+cur.actualDuration))}` : '';
     $('delayActual').textContent = ae ? `계획 ${plannedRange(t)} · 실제 ${ae}` : '';
-    $('delaySaved').textContent = (rec && (rec.reasonCode || (rec.reasonDetail||'').trim() || rec.actualStart || +rec.actualDuration > 0)) ? '자동 저장됨' : '';
+    $('delaySaved').textContent = (rec && (rec.kind || rec.reasonCode || (rec.reasonDetail||'').trim() || rec.actualStart || +rec.actualDuration > 0)) ? '자동 저장됨' : '';
   }
   renderDelayHist();
 }
@@ -5205,7 +5156,7 @@ function renderDelayHist(){
 }
 /* 오늘 기록을 만들거나 가져온다 — 같은 날엔 언제나 한 건만 */
 function ensureDelayRec(){
-  const {t} = delayCtx, ds = todayStr();
+  const {t,ds} = delayCtx;
   if(!Array.isArray(t.delayHistory)) t.delayHistory = [];
   let r = t.delayHistory.find(x => x.date === ds);
   if(!r){
@@ -5220,6 +5171,7 @@ function ensureDelayRec(){
   return r;
 }
 function queueDelaySave(){
+  if(delayCtx)delayCtx.dirty = true;
   $('delaySaved').textContent = '저장 중…';
   clearTimeout(delaySaveTimer);
   delaySaveTimer = setTimeout(saveDelay, 400);
@@ -5237,7 +5189,8 @@ function rerenderDelayTaskViews(){
 }
 function saveDelay(){
   if(!delayCtx) return;
-  const {t} = delayCtx, ds = todayStr();
+  const {t,ds} = delayCtx;
+  delayCtx.dirty = false;
   const r = (t.delayHistory||[]).find(x => x.date === ds);
   if(r){
     /* 사유도 없고 실제 시간도 없으면 빈 기록이므로 지운다 (그냥 열었다 닫은 경우) */
@@ -5248,7 +5201,7 @@ function saveDelay(){
     }
   }
   markDelayOwnerDirty();
-  if($('delaySaved')) $('delaySaved').textContent = (r && (r.reasonCode || (r.reasonDetail||'').trim() || r.actualStart || +r.actualDuration > 0)) ? '자동 저장됨' : '';
+  if($('delaySaved')) $('delaySaved').textContent = (r && (r.kind || r.reasonCode || (r.reasonDetail||'').trim() || r.actualStart || +r.actualDuration > 0)) ? '자동 저장됨' : '';
   refreshDelayButtons();
 }
 $('delayDetail').addEventListener('input', e => {
@@ -5263,6 +5216,11 @@ $('delayStart').addEventListener('change', e => {
   ensureDelayRec().actualStart = e.target.value || '';
   queueDelaySave(); renderDelayModal();
 });
+$('delayExtra').onchange = e => {
+  if(!delayCtx) return;
+  ensureDelayRec().extra = e.target.checked;
+  queueDelaySave();
+};
 $('delayDur').onclick = e => {
   const b = e.target.closest('button'); if(!b || !delayCtx) return;
   const r = ensureDelayRec();
@@ -5289,58 +5247,11 @@ $('delayDoing').onclick = () => {
 
   /* textarea/change 이벤트가 이미 delayHistory를 갱신한다. 남은 자동저장 예약을 여기서 즉시 확정한다. */
   saveDelay();
-  cancelCompletionHold(t);
-  t.status = 'doing'; t.done = false; t.doneAt = ''; t.completedAt = 0;
+  t.status = 'doing';
   markDelayOwnerDirty();
   closeDelayModalWithoutSave();
   rerenderDelayTaskViews();
   toast('진행중으로 저장했어요');
-};
-
-/* 이미 끝난 업무라면 오늘의 잘못된 지연기록은 남기지 않고, 기존 정식 완료 흐름을 그대로 탄다. */
-$('delayComplete').onclick = async () => {
-  if(!delayCtx) return;
-  clearTimeout(delaySaveTimer);
-  const {t, ctx} = delayCtx;
-  if(t.done){ closeDelayModalWithoutSave(); return; }
-  if(window.Desk&&!Desk.beforeStatus(t,'done'))return;
-  const ds = todayStr();
-  const prevHistory = Array.isArray(t.delayHistory) ? t.delayHistory.slice() : [];
-  t.delayHistory = prevHistory.map(r=>r.date===ds?{...r,kind:r.kind||(r.reasonCode?'':'normal')}:r);
-  cancelCompletionHold(t);
-  const meta = {doneAt:curDate, completedAt:Date.now()};
-
-  /* 보관함 업무는 완료본을 날짜 일지에 먼저 확정한 뒤 원본을 지우는 안전 경로를 재사용한다. */
-  if(ctx && ctx.priv){
-    const ok = await completePriv(t, ctx.arr ? ctx.arr.indexOf(t) : -1, meta);
-    if(!ok){ t.delayHistory = prevHistory; renderDelayModal(); return; }
-    closeDelayModalWithoutSave();
-    rerenderDelayTaskViews();
-    return;
-  }
-  if(ctx && ctx.inbox){
-    const ok = await completeInbox(t, ctx.arr ? ctx.arr.indexOf(t) : -1, meta);
-    if(!ok){ t.delayHistory = prevHistory; renderDelayModal(); return; }
-    closeDelayModalWithoutSave();
-    rerenderDelayTaskViews();
-    return;
-  }
-
-  /* 날짜 일지의 일반 업무는 기존 상태 토글의 완료 경로와 같은 순서로 저장·Calendar 반영한다. */
-  t.status = 'done'; t.done = true; t.doneAt = meta.doneAt; t.completedAt = meta.completedAt;
-  if(ctx && typeof ctx.save === 'function') ctx.save(); else markDirty();
-  rerenderDelayTaskViews();
-  clearTimeout(saveTimer);
-  const diarySaved = await saveNowConfirmed();
-  closeDelayModalWithoutSave();
-  if(!diarySaved){
-    toast('업무 완료는 이 기기에 남겼지만 Diary 서버 저장 확인이 안 되어 Calendar 완료 반영은 보류했어요');
-    return;
-  }
-  if(ctx && ctx.cat) await clearCarriedCopies(t, ctx.cat, meta.doneAt);
-  await reflectTaskCompletion(t, ctx ? ctx.cat : null);
-  rerenderDelayTaskViews();
-  toast('업무 완료로 처리했어요. 입력한 기록은 유지했어요');
 };
 
 $('delayClose').onclick = closeDelayModal;
@@ -6189,7 +6100,6 @@ async function restoreRest(){
   beginRest(saved.s);
 }
 
-$('menuRest').onclick = () => $('fabRest').click();
 $('fabRest').onclick = async () => { if(restStart) await endRest(false); else if(!window.Desk||Desk.pause('rest'))beginRest(); };
 $('restVeil').onclick = () => toast('휴식 중이에요 — 왼쪽 아래 ☕ 버튼을 눌러 끝내세요');
 /* 가림막이 손가락은 막지만 키보드 초점까지 막지는 못한다 — 들어오는 초점을 되돌린다 */
@@ -7625,7 +7535,6 @@ async function completeBoxTask(kind, t, idx, completionMeta=null){
   if(window.DiaryLinks?.has(t)&&!t.gcalId){toast('등록이 끝난 후 완료해 주세요');return false}
   const B = BOX_DEFS[kind];
   if(!B || !t) return false;
-  cancelCompletionHold(t);
 
   /* 데이터 유실 방지: 완료본을 날짜 일지에 먼저 저장하고, 성공한 뒤 원본을 함에서 뺀다. */
   let target = day.cats.find(c => !!c.priv === B.priv && catNameOf(c) === B.doneCat);
@@ -7695,7 +7604,6 @@ function catMoveOptions(curCid, ctx){
    목표·퀵메모·첨부·시간까지 그대로 따라가고, 시간이 잡혀 있으면 그 카테고리 위쪽에 놓는다. */
 async function moveTaskTo(t, ctx, dest){
   if(!dest){ toast('옮길 곳을 골라 주세요'); return; }
-  cancelCompletionHold(t);
   if(window.DiaryLinks?.has(t))return toast('캘린더 반영 후 옮겨 주세요');
   const moved = {...normTask(t), id:uid8(), origin:t.origin||t.id, from:''};
   let where = '';
@@ -8497,16 +8405,12 @@ function renderPrio(){
     row.dataset.tid = t.id;
     row.style.borderLeft = `3px solid ${col}40`; row.style.paddingLeft = '7px';
     row.innerHTML = `
+      <button class="note-btn pr-note" aria-label="업무 상세와 퀵메모" aria-expanded="${!!t.open}" title="업무 상세 · 퀵메모 · 완료">📝${t.note.trim()? '<span class="dot"></span>':''}${t.files.length? `<span class="cnt">📎${t.files.length}</span>`:''}</button>
       <span class="pr-rank">${(prioTodayOnly ? seq : i) + 1}</span>
       ${t.goal && goalNameOf(t.goal)? `<button class="goal-mark" title="주간 목표 연결됨">🎯</button>`:''}
       <span class="pr-cat" style="background:${col}" title="${esc(label)}">
         <span class="pc-ico">${icon}</span><span class="pc-name">${esc(label)}</span>
       </span>
-      ${prioTodayOnly
-        ? `<button class="note-btn pr-note" title="상세 — 기한·실행 일정·목표·메모·첨부">📝${
-             t.note.trim()? '<span class="dot"></span>':''}${
-             t.files.length? `<span class="cnt">📎${t.files.length}</span>`:''}</button>`
-        : ''}
       <input class="task-text" value="${esc(t.text)}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"${
         prioTodayOnly ? ' readonly tabindex="-1"' : ''}>
       <div class="task-meta">
@@ -8518,7 +8422,8 @@ function renderPrio(){
           : `<button class="status-chip ${st.cls}">${st.label}</button>`}
         ${prioTodayOnly ? '' : `<div class="ctl pr-ctl">
           ${bx? '<button class="off-prio" title="우선순위에서 내리기">↓</button>' : '<span class="ctl-gap"></span>'}
-          <button title="더 중요하게">▲</button><button title="덜 중요하게">▼</button>
+          <button class="pr-step" title="더 중요하게">▲</button><button class="pr-step" title="덜 중요하게">▼</button>
+          <button class="del" title="휴지통으로" aria-label="휴지통으로">${trashIcon}</button>
         </div>`}
       </div>`;
     const delayRowCtx = bx
@@ -8527,80 +8432,20 @@ function renderPrio(){
           inbox:true, priv:bx==='priv' }
       : { arr:c.tasks, idx:c.tasks.indexOf(t), save:markDirty, rerender:renderPrio, cat:c };
     bindDelayBtn(row, t, delayRowCtx);
-    window.Desk?.toolsFor(row,t);
-    /* ★ 여기도 체크박스를 없앴다 — 완료는 .status-chip 한 곳에서만 확정한다. */
-    /* 📌 오늘만 — 이름칸·상태 토글은 잠가 두되, 📝 상세는 그대로 쓴다.
-       ★ 상세 칸을 여기서 새로 만들지 않는다. taskRow 가 만든 것을 그대로 «옮겨» 온다.
-         두 벌로 만들면 한쪽만 고쳐져 어긋나기 때문이다(규칙 ④).
-         DOM 을 옮겨도 붙어 있던 동작은 그대로 따라온다. */
-    if(prioTodayOnly){
-      bindPrioJump(row, t, c, bx);
-      const nb = row.querySelector('.pr-note');
-      if(nb) nb.onclick = () => { t.open = !t.open; renderPrio(); };
-      box.appendChild(row);
-      if(t.open){
-        const ctx = bx
-          ? { arr: bx==='priv'? priv : inbox, idx: (bx==='priv'? priv : inbox).indexOf(t),
-              save: bx==='priv'? markPriv : markInbox, rerender: renderPrio, cat:null,
-              inbox:true, priv: bx==='priv' }
-          : { arr: c.tasks, idx: c.tasks.indexOf(t), save: markDirty, rerender: renderPrio, cat: c };
-        const panel = taskRow(t, ctx).querySelector('.attach-panel');
-        if(panel){
-          /* ★ 상세 칸을 «줄 안»에 넣지 않는다.
-             우선순위 줄은 `#prioList .task{flex-wrap:nowrap}` 이라 폭 100% 를 줘도
-             아래로 못 내려가고 옆으로 붙는다(되돌리기 목록·배지 줄에서 겪은 것과 같은 함정).
-             줄 «바깥»에 형제로 두면 화면 폭과 무관하게 언제나 아래에 온다. */
-          panel.classList.add('pr-panel');
-          row.classList.add('pr-open');
-          box.appendChild(panel);
-        }
-      }
-      return;
+    window.Desk?.toolsFor(row,t,delayRowCtx);
+    row.querySelector('.pr-note').onclick = () => { t.open = !t.open; renderPrio(); };
+    bindPrioJump(row,t,c,bx);
+    box.appendChild(row);
+    if(t.open){
+      const panel = taskRow(t, delayRowCtx).querySelector('.attach-panel');
+      panel.classList.add('pr-panel');
+      row.classList.add('pr-open');
+      box.appendChild(panel);
     }
+    if(prioTodayOnly) return;
     row.querySelector('.task-text').addEventListener('input', e => { t.text = e.target.value; save(); });
-    row.querySelector('.status-chip').onclick = async () => {
-      const shown = displayTaskStatus(t);
-      const k = STATUS.findIndex(x=>x.k===shown);
-      const next = STATUS[(k+1)%STATUS.length].k;
-      if(window.Desk&&!Desk.beforeStatus(t,next))return;
-
-      if(next === 'done'){                     /* 목록 탭과 같은 규칙 — 그 자리에서 확정 */
-        cancelCompletionHold(t);
-        const meta = {doneAt:curDate, completedAt:Date.now()};
-        if(bx==='priv'){  await completePriv(t, priv.indexOf(t), meta);  return; }
-        if(bx==='inbox'){ await completeInbox(t, inbox.indexOf(t), meta); return; }
-        t.status = 'done'; t.done = true; t.doneAt = meta.doneAt; t.completedAt = meta.completedAt;
-        markDirty(); renderCats(); renderPrio();
-        clearTimeout(saveTimer);
-        const diarySaved = await saveNow();
-        if(!diarySaved){ toast('Diary 서버 저장이 확인되지 않아 Calendar 완료 반영은 보류했어요'); return; }
-        if(c) await clearCarriedCopies(t, c, meta.doneAt);
-        await reflectTaskCompletion(t, c);
-        return;
-      }
-
-      const pending = cancelCompletionHold(t);
-      const wasDone = !!t.done;
-      t.status = next; t.done = false; t.doneAt = ''; t.completedAt = 0;
-      save(); renderCats(); renderPrio();
-      if(wasDone && !pending){
-        clearTimeout(saveTimer);
-        const diarySaved = await saveNow();
-        if(!diarySaved){ toast('Diary 서버 저장이 확인되지 않아 Calendar 상태 반영은 보류했어요'); return; }
-        await reflectTaskCompletion(t, c);
-      }
-    };
-    const openPrioTaskDetail = () => { prioMode = false; try{ localStorage.setItem('prioMode','0'); }catch(e){}
-      if(bx==='inbox') inboxOpen = true;
-      if(bx==='priv') privOpen = true;
-      t.open = true; renderAll();
-      setTimeout(()=>{ const el=[...document.querySelectorAll('.task-text')].find(x=>x.value===t.text); if(el) el.scrollIntoView({behavior:'smooth',block:'center'}); }, 60); };
-    const ptb = row.querySelector('.time-badge');
-    if(ptb) ptb.onclick = openPrioTaskDetail;
-    const pdb = row.querySelector('.due-chip');
-    if(pdb) pdb.onclick = openPrioTaskDetail;
-    const pgm = row.querySelector('.goal-mark');
-    if(pgm) pgm.onclick = openPrioTaskDetail;
+    bindTaskStatus(row,t,delayRowCtx);
+    row.querySelector('.del').onclick = () => Pocket.move([t],'trash');
     const offBtn = row.querySelector('.off-prio');
     if(offBtn) offBtn.onclick = () => {
       t.offPrio = true; save();
@@ -8609,7 +8454,7 @@ function renderPrio(){
       toast(`${bx==='priv'? '개인용무' : '기타업무'} 칸으로 내렸어요`);
     };
     /* 📌 오늘만에서는 순서 바꾸기 버튼 자체를 그리지 않는다 — 확인만 하는 창이므로 */
-    const [up,down] = [...row.querySelectorAll('.ctl button')].filter(b => !b.classList.contains('off-prio'));
+    const [up,down] = row.querySelectorAll('.pr-step');
     if(up && down){
       const at = shown.findIndex(x => x.idx === i);
       const swapWith = j => {
@@ -8620,7 +8465,6 @@ function renderPrio(){
       up.onclick   = () => { if(at > 0) swapWith(shown[at-1].idx); };
       down.onclick = () => { if(at >= 0 && at < shown.length-1) swapWith(shown[at+1].idx); };
     }
-    box.appendChild(row);
   });
 }
 
@@ -9195,8 +9039,6 @@ function bindBookMenu(triggerId, menuId, closeId, prepare){
   });
 }
 bindBookMenu('moreBtn','moreMenu','moreClose', () => {
-  $('schedOpen').disabled = !dayReady;
-  $('menuRest').disabled = $('fabRest').disabled;
   window.Desk?.prepareMore();
 });
 bindBookMenu('settingsBtn','settingsMenu','setClose', () => {
@@ -9401,7 +9243,7 @@ function openDiaryPage(back){
   day.diary = normDiary(day.diary);
   ['todayView','goalView','archiveView'].forEach(id => $(id).classList.add('hidden'));
   $('dateNav').classList.add('hidden');
-  ['fabCat','fabGoal'].forEach(id => { const e=$(id); if(e) e.classList.add('hidden'); });
+  ['fabCat','fabGoal','schedOpen'].forEach(id => { const e=$(id); if(e) e.classList.add('hidden'); });
   $('fabStamp').classList.remove('hidden');      /* 🕒 시각 찍기는 일기에서도 쓴다 — 절대 숨기지 않는다 */
   document.body.classList.add('diary-page');     /* 아래 도구 띠에 가리지 않게 버튼을 올린다 */
   $('diaryView').classList.remove('hidden');
@@ -10582,7 +10424,7 @@ function attachBoxListeners(){
     inboxCb = snap => {
       if(window.Pocket?.busy)return;
       inboxReady=true;
-      if(inboxDirty || inboxWriteInFlight || isEditing() || boxHasCompletionHold('inbox')) return; // 작성·내 저장·완료확정 중이면 건너뜀
+      if(inboxDirty || inboxWriteInFlight || isEditing()) return; // 작성·저장 중이면 건너뜀
       const v = snap.exists()? snap.val() : [];
       const next = (Array.isArray(v)? v : Object.values(v||{})).map(normTask);
       if(JSON.stringify(next.map(t=>({...t,open:0}))) === JSON.stringify(inbox.map(t=>({...t,open:0})))) return;
@@ -10638,7 +10480,7 @@ function attachBoxListeners(){
     privCb = snap => {
       if(window.Pocket?.busy)return;
       privReady=true;
-      if(privDirty || privWriteInFlight || isEditing() || boxHasCompletionHold('priv')) return;   // 작성·내 저장·완료확정 중이면 건너뜀
+      if(privDirty || privWriteInFlight || isEditing()) return;   // 작성·저장 중이면 건너뜀
       const v = snap.exists()? snap.val() : [];
       const next = (Array.isArray(v)? v : Object.values(v||{})).map(normTask);
       if(JSON.stringify(next.map(t=>({...t,open:0}))) === JSON.stringify(priv.map(t=>({...t,open:0})))) return;
@@ -10836,6 +10678,7 @@ function refreshScheduleDrawer(){
 /* 서랍 열기·닫기 */
 function openSchedDrawer(){
   schedDate = curDate;
+  $('schedOpen').setAttribute('aria-expanded','true');
   $('schedDrawer').classList.remove('hidden');
   requestAnimationFrame(()=> $('schedDrawer').classList.add('on'));
   clearLegacyScheduleCache(schedDate);
@@ -10844,6 +10687,7 @@ function openSchedDrawer(){
   loadSchedule().then(() => requestAnimationFrame(() => scrollScheduleToNow(false)));
 }
 function closeSchedDrawer(){
+  $('schedOpen').setAttribute('aria-expanded','false');
   $('schedDrawer').classList.remove('on');
   setTimeout(()=> $('schedDrawer').classList.add('hidden'), 280);
 }
@@ -13029,9 +12873,9 @@ function ovAddGoal(){
   if(el){ el.scrollIntoView({behavior:'smooth', block:'center'}); el.focus(); }
 }
 </script>
-<script src="./diary-desk.js?v=20261230.3"></script>
-<script src="./diary-links.js?v=20261230.3"></script>
-<script src="./diary-pocket.js?v=20261230.3"></script>
-<script src="./diary-paper.js?v=20261230.3"></script>
+<script src="./diary-desk.js?v=20261230.4"></script>
+<script src="./diary-links.js?v=20261230.4"></script>
+<script src="./diary-pocket.js?v=20261230.4"></script>
+<script src="./diary-paper.js?v=20261230.4"></script>
 </body>
 </html>

@@ -169,7 +169,7 @@ async function view(v) {
   );
   assert.deepEqual(
     [...d.querySelectorAll('#topbar .icon-btn')].map((b) => b.id),
-    ['openPocket', 'openTrash', 'settingsBtn'],
+    ['diaryBtn', 'stickyBtn', 'memoBankBtn', 'noteTopBtn', 'openPocket', 'settingsBtn'],
   );
   selected('tabToday');
   click('#tabList');
@@ -191,11 +191,11 @@ async function view(v) {
   assert(!hidden('goalPeekWrap'));
   click('#foldPeek');
   assert(hidden('goalPeekWrap'));
-  more('#menuRest');
+  click('#fabRest');
   assert(d.body.classList.contains('resting'));
   click('#fabRest');
   assert(!d.body.classList.contains('resting'));
-  more('#schedOpen');
+  click('#schedOpen');
   assert(!hidden('schedDrawer'));
   click('#schedClose');
   await wait(310);
@@ -212,7 +212,7 @@ async function view(v) {
   assert.equal(d.querySelectorAll('#settingsMenu details[open]').length, 1);
   click('#settingsMenu #deskSettings');
   assert(hidden('settingsMenu'));
-  assert.equal(d.querySelectorAll('#dx-pref input[name=features]').length, 17);
+  assert.equal(d.querySelectorAll('#dx-pref input[name=features]').length, 16);
   d.querySelector('#dx-pref input[value="5"]').checked = false;
   submit('dx-pref');
   click('#moreBtn');
@@ -235,7 +235,8 @@ async function view(v) {
   assert.equal(w.Desk.live().length, 3);
   const row = (id) => w.Desk.live(true).find((x) => x.id === id);
   w.Desk.start(row('t3'));
-  assert(!el('deskTimer').textContent);
+  assert(el('deskTimer').textContent.includes('다음 단계'), 'legacy dependency must not block the timer');
+  w.Desk.pause();
   w.Desk.start(row('t1'));
   assert(el('deskTimer').textContent.includes('검토'));
   await wait(10);
@@ -244,18 +245,72 @@ async function view(v) {
   w.Desk.pause();
   assert(row('t1').t.plus.log[0].ms > 0);
   assert.equal(row('t1').t.plus.log[0].type, 'switch');
-  await w.Desk.complete(row('t2'));
+  await w.Desk.edit(row('t2'));
+  const finish2 = '#catList [data-tid="t2"] ';
+  click(finish2 + '.note-finish');
+  await wait();
+  assert(d.querySelector(finish2 + '.status-chip').disabled);
+  click(finish2 + '.status-chip');
+  assert(row('t2').t.done);
+  click(finish2 + '.note-finish');
+  await wait();
+  assert(!row('t2').t.done);
+  click(finish2 + '.note-finish');
+  await wait();
   assert(row('t2').t.done);
   w.Desk.start(row('t3'));
   assert(el('deskTimer').textContent.includes('다음 단계'));
   w.Desk.pause();
-  w.Desk.edit(row('t1'));
-  el('dx-kind').value = 'partial';
-  el('dx-note').value = '중간 작업';
-  el('dx-manual').value = 10;
-  submit('dx-editor');
+  await w.Desk.edit(row('t1'));
+  const item1 = '#catList [data-tid="t1"] ';
+  const task = row('t1').t;
+  assert(!d.querySelector(item1 + '.dx-mini'));
+  assert(!d.querySelector(item1 + '.dx-done'));
+  assert(!d.querySelector('[name=deps]'));
+  assert.equal(d.querySelector(item1 + '.task-play').title, '재개');
+  assert(d.querySelector(item1 + '.task-right .ctl:last-child .del:last-child'));
+  const input = (id, v, ev = 'input') => {
+    el(id).value = v;
+    el(id).dispatchEvent(new w.Event(ev, { bubbles: true }));
+  };
+  click(item1 + '.note-progress');
+  input('deskKindInput', 'partial', 'change');
+  input('delayDetail', '중간 작업');
+  input('delayDurIn', '10');
+  click('#delayExtra');
+  click('#delayClose');
   await wait();
-  assert(row('t1').t.plus.log.some((x) => x.note === '중간 작업'));
+  assert(!task.done);
+  assert(w.DiaryCore.activity(task).some((x) => x.note === '중간 작업'));
+  assert.equal(w.DiaryCore.logs([row('t1')], ds, ds).minutes, 10);
+  assert.equal(d.querySelectorAll(item1 + '.remove-record').length, 2);
+  click(item1 + '.remove-record');
+  run('finishChoice(false)');
+  await wait();
+  assert.equal(task.plus.log.length, 1);
+  assert.equal(task.delayHistory.length, 1);
+  click(item1 + '.remove-record');
+  run('finishChoice(true)');
+  await wait();
+  assert.equal(task.plus.log.length, 1);
+  assert.equal(task.delayHistory.length, 0);
+  click(item1 + '.remove-record');
+  run('finishChoice(true)');
+  await wait();
+  assert.equal(task.plus.log.length, 0);
+  assert.equal(task.delayHistory.length, 0);
+  assert.equal(w.DiaryCore.logs([row('t1')], ds, ds).minutes, 0);
+  click(item1 + '.task-play');
+  assert.equal(d.querySelector(item1 + '.task-play').title, '일시정지');
+  await wait(20);
+  click(item1 + '.note-timer');
+  assert.equal(d.querySelector(item1 + '.task-play').title, '재개');
+  click(item1 + '.note-progress');
+  input('deskKindInput', 'progress', 'change');
+  input('delayDetail', '두 번째 작업');
+  click('#delayDoing');
+  assert(!task.done);
+  console.log('OK inline timer, progress, cancel and individual log deletion');
   assert.equal(run('validDelays(day.cats[0].tasks[0]).length'), 0);
   await view('list');
   click('#bigNotes .bignote .bn-body + .ap-head .bn-t, #bigNotes .bignote .bn-t');
@@ -321,9 +376,9 @@ async function view(v) {
   submit('dx-pref');
   assert(!el('desk').hidden);
   await run('flushSave()');
-  assert(data[path].cats[0].tasks[0].plus.log.length >= 2);
+  assert(w.DiaryCore.activity(data[path].cats[0].tasks[0]).length >= 2);
   await run('loadDay(curDate)');
-  assert(row('t1').t.plus.log.length >= 2);
+  assert(w.DiaryCore.activity(row('t1').t).length >= 2);
   const prev = {
     date: prior,
     label: '전날',
@@ -436,6 +491,26 @@ async function view(v) {
   assert(await w.openCalendar(t, null));
   assert.equal(changes.length, 1);
   const gid = t.gcalId;
+  await w.Desk.edit(row('pp'));
+  const cycleStatus = (selector) => {
+    for (const state of ['doing', 'hold', 'wait', 'doing', 'hold', 'wait']) {
+      click(selector + ' [data-tid="pp"] .status-chip');
+      assert.equal(t.status, state);
+      assert.equal(t.done, false);
+      assert(!t.completedAt);
+      assert.equal(t.gcalId, gid);
+    }
+  };
+  cycleStatus('#privList');
+  click('#prioBtn');
+  cycleStatus('#prioList');
+  assert(d.querySelector('#prioList [data-tid="pp"] .task-play'));
+  assert(d.querySelector('#prioList [data-tid="pp"] .pr-ctl .del:last-child'));
+  click('#prioBtn');
+  await run('flushSave()');
+  assert.equal(changes.length, 1);
+  assert.equal(posts.length, 1);
+  console.log('OK two full status cycles on a linked task in both views, no Calendar writes');
   for (mode of ['fail', 'empty']) {
     await w.DiaryLinks.check(true);
     assert.equal(t.gcalId, gid);
@@ -489,13 +564,15 @@ async function view(v) {
   assert(entry.task.files.length && entry.task.deadline);
   await w.Pocket.open('saved');
   assert(el('pocketRows').textContent.includes('drawer'));
-  const tomorrow = run('DiaryCore.shift(curDate,1)');
-  await w.Pocket.restore('saved', storePath.split('/').at(-1), tomorrow);
-  assert.equal(run('curDate'), tomorrow);
+  assert(!d.querySelector('#pocketRows input[type=date]'));
+  await run('loadDay(DiaryCore.shift(todayStr(),1))');
+  await w.Pocket.open('saved');
+  await w.Pocket.restore('saved', storePath.split('/').at(-1));
+  assert.equal(run('curDate'), ds);
   assert(row('drawer'), el('toast').textContent);
   const item = row('drawer').t;
-  assert.equal(item.due, tomorrow);
-  assert.equal(item.timeDay, tomorrow);
+  assert.equal(item.due, ds);
+  assert.equal(item.timeDay, ds);
   assert.equal(item.deadline, '');
   assert.equal(item.time, '12:15');
   assert.equal(item.files[0].name, 'sample.txt');
@@ -513,7 +590,34 @@ async function view(v) {
   assert(!w.Pocket.expired(deleted, deleted.at + 30 * 86400000 - 1));
   assert(w.Pocket.expired(deleted, deleted.at + 30 * 86400000));
   await w.Pocket.open('trash');
-  await w.Pocket.restore('trash', trashPath.split('/').at(-1), tomorrow);
+  const blankId = 'deleteOne';
+  const blankPath = root + 'taskDrawers/trash/' + blankId;
+  data[blankPath] = {
+    ...structuredClone(deleted),
+    task: { id: 'blank', text: '', gcalId: 'keep' },
+    at: Date.now(),
+  };
+  await w.Pocket.open('trash');
+  const purge = '[data-pid="deleteOne"] [data-pocket=purge]';
+  run('askConfirm=async()=>false');
+  click(purge);
+  await wait();
+  assert(data[blankPath]);
+  run('askConfirm=async()=>true');
+  data[blankPath].claim = { at: Date.now(), token: 'restore' };
+  click(purge);
+  await wait();
+  assert(data[blankPath]);
+  delete data[blankPath].claim;
+  const requestsBefore = changes.length;
+  click(purge);
+  await wait();
+  assert(!data[blankPath]);
+  assert.equal(changes.length, requestsBefore);
+  assert(!d.querySelector(purge));
+  assert.equal(tray('trash').length, 1);
+  assert(data[trashPath]);
+  await w.Pocket.restore('trash', trashPath.split('/').at(-1));
   assert(row('drawer'));
   assert.equal(tray('trash').length, 0);
   assert(await w.Pocket.move([row('pp').t], 'trash'), el('toast').textContent);
@@ -525,10 +629,11 @@ async function view(v) {
   assert(await w.Pocket.move([row('ib').t], 'saved'), el('toast').textContent);
   assert(!row('ib'));
   assert.equal(tray('saved').length, 1);
-  const activeCat = row('drawer').c;
+  const activeCat = row('drawer').c,
+    countBeforeDelete = activeCat.tasks.length;
   assert(await w.Pocket.move(activeCat.tasks, 'trash', activeCat), el('toast').textContent);
   assert(!row('drawer'));
-  assert.equal(tray('trash').length, 1);
+  assert.equal(tray('trash').length, countBeforeDelete);
   assert.equal(posts.length, 2);
   const duplicate = addFixture('inbox', 'same');
   const payload = w.calBody(duplicate, null);
@@ -549,6 +654,28 @@ async function view(v) {
   assert(!events.has('old'));
   assert(!row('same'));
   assert.equal(tray('trash').find(([, v]) => v.task.id === 'same')[1].task.gcalId, '');
+  const checkTask = addFixture('inbox', 'finish-check');
+  assert(await w.openCalendar(checkTask, null));
+  const before = changes.length,
+    registered = posts.length,
+    eid = checkTask.gcalId;
+  for (const [selector, done] of [
+    ['#inboxList', true],
+    ['#catList', false],
+  ]) {
+    const current = row('finish-check');
+    await w.Desk.edit(current);
+    click(selector + ' [data-tid="' + current.t.id + '"] .note-finish');
+    await wait(150);
+    await run('flushSave()');
+    assert.equal(row('finish-check').t.done, done);
+    assert.equal(changes.length, before + (done ? 1 : 2));
+    assert.equal(changes.at(-1).id, eid);
+    assert.equal(posts.length, registered);
+  }
+  assert.notEqual(changes.at(-1).title, changes.at(-2).title);
+  assert.equal(changes.at(-1).title, posts.at(-1).title);
+  console.log('OK explicit note completion and undo patch the same Calendar event once each');
   console.log('OK matching event confirmation, multiple matches, local edit and linked deletion');
   console.log(
     'OK rollback on rejected write, move and restore across dates, details, 30-day expiry, bulk deletion',
@@ -563,7 +690,7 @@ async function view(v) {
   click('[data-p="year+"]');
   click('[data-p=m1]');
   click('[data-p=close]');
-  assert.equal(run('curDate'), tomorrow);
+  assert.equal(run('curDate'), ds);
   console.log('OK date and select controls');
 
   await auth.cb(null);

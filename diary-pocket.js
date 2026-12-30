@@ -222,7 +222,7 @@
           ? '카테고리 자체와 카테고리 메모는 삭제돼요. '
           : '') +
       (archive
-        ? '세부 내용과 시각은 보관하고, 꺼낼 때 실행일과 기한을 다시 정해요.'
+        ? '세부 내용과 시각은 유지하고, 꺼낼 때 오늘 날짜로 옮겨요. 기존 기한은 비워요.'
         : '업무 ' + targets.length + '건은 30일 동안 복원할 수 있어요.') +
       (linked.length
         ? '\n연결된 Google 일정 ' + linked.length + '건도 지울까요? 복원 시 자동 등록되지 않아요.'
@@ -254,7 +254,6 @@
     return guard(async (check) => {
       for (const t of targets) {
         if (!Desk.stopFor(t)) return false;
-        cancelCompletionHold(t);
         cancelCalendarSync(t.gcalId);
       }
       await prepare(box, check);
@@ -300,12 +299,12 @@
       return true;
     });
   }
-  function putBack(rec, ds, due, deadline) {
+  function putBack(rec, ds) {
     const t = normTask(rec.task);
     if (t.time) t.plus.unpacked = true;
     if (rec.kind === 'saved') {
-      t.due = due || ds;
-      t.deadline = deadline || '';
+      t.due = ds;
+      t.deadline = '';
       t.timeDay = t.time ? t.due : '';
       t.plus.review = '';
       t.plus.unpacked = true;
@@ -341,15 +340,17 @@
       )
       .catch(() => {});
   }
-  async function restore(kind, id, ds, deadline = '') {
-    if (!/^\d{4}-\d\d-\d\d$/.test(ds) || !cache[kind]?.[id]) return toast('날짜를 선택해 주세요');
+  async function restore(kind, id) {
+    if (!USER || busy || !cache[kind]?.[id]) return;
     const rec = cache[kind][id],
+      user = USER,
       box = rec.box;
-    const target = kind === 'trash' ? rec.date : ds;
-    if (box === 'day' && target !== curDate) {
+    const target = kind === 'trash' ? rec.date : todayStr();
+    if ((box === 'day' || kind === 'saved') && target !== curDate) {
       await loadDay(target);
       if (!dayReady || curDate !== target) return toast('해당 날짜를 불러오지 못했어요');
     }
+    if (user !== USER || !cache[kind]?.[id]) return;
     const success = await guard(async (check) => {
       await prepare(box, check);
       if (box === 'day' && curDate !== target) fail('날짜가 바뀌었어요. 다시 선택해 주세요.');
@@ -359,7 +360,7 @@
       try {
         check();
         const fresh = result.snapshot.val(),
-          t = putBack(fresh, target, ds, deadline);
+          t = putBack(fresh, target);
         if ([...list('day'), ...priv, ...inbox].some((x) => x.id === t.id || line(x) === line(t)))
           fail('이 업무가 이미 목록에 있어 중복으로 꺼내지 않았어요.');
         const next = copy(box === 'day' ? day : list(box));
@@ -375,7 +376,7 @@
         }
         arr.splice(Math.max(0, fresh.idx ?? arr.length), 0, t);
         await commit(box, next, { [path(kind, id)]: null }, check);
-        delete cache[kind][id];
+        if (cache[kind]) delete cache[kind][id];
         return true;
       } finally {
         if (cache[kind]?.[id]) await release(ref, token);
@@ -383,7 +384,11 @@
     });
     if (success) {
       await Desk.original(curDate, rec.task.id);
-      toast(kind === 'saved' ? '새 날짜로 꺼냈어요' : '원래 목록에 복원했어요');
+      toast(
+        kind === 'saved'
+          ? '오늘 날짜로 꺼냈어요. 상세에서 일정을 조정할 수 있어요.'
+          : '원래 목록에 복원했어요',
+      );
       DiaryLinks.check();
     }
   }
@@ -418,6 +423,48 @@
     )
       open('trash');
   }
+  // Delete only the selected trash record. Never remove Google events or shared files here.
+  async function purge(id) {
+    const rec = cache.trash?.[id],
+      user = USER;
+    if (!user || !rec || busy) return false;
+    if (
+      !(await askConfirm(
+        '「' +
+          (rec.task.text?.trim() || '제목 없는 업무') +
+          '」을 휴지통에서 영구 삭제합니다. 다시 복원할 수 없어요. 기존 Google 일정은 변경하지 않아요.',
+        { title: '이 업무를 영구 삭제할까요?', ok: '영구 삭제', danger: true },
+      ))
+    )
+      return false;
+    if (USER !== user) return false;
+    return guard(async (check) => {
+      const ref = root().child(path('trash', id));
+      check();
+      const result = await ref.transaction(
+        (r) => {
+          // A cold RTDB transaction can initially see null and will retry with server data.
+          if (r == null) return null;
+          if (
+            r.kind !== 'trash' ||
+            r.task?.id !== rec.task.id ||
+            r.at !== rec.at ||
+            (r.claim && Date.now() - r.claim.at < 120000)
+          )
+            return;
+          return null;
+        },
+        undefined,
+        false,
+      );
+      check();
+      if (!result.committed || result.snapshot.val() !== null)
+        fail('다른 기기에서 이 업무를 처리하고 있어요. 휴지통을 다시 확인해 주세요.');
+      if (cache.trash) delete cache.trash[id];
+      toast('휴지통에서 이 업무를 영구 삭제했어요.');
+      return true;
+    });
+  }
   async function open(kind = 'saved') {
     if (!USER || !dayReady || busy) return;
     const n = ++seq;
@@ -439,14 +486,16 @@
     const button = (act, l, cl = '') =>
       '<button type="button" class="dx-btn ' + cl + '" data-pocket="' + act + '">' + l + '</button>';
     el.innerHTML =
-      '<div class="dx-actions">' +
+      '<div class="dx-actions pocket-tabs">' +
       button('saved', '보관함', trash ? '' : 'active') +
       button('trash', '휴지통', trash ? 'active' : '') +
       '</div><p class="dx-tip">' +
       (trash
         ? '삭제한 시각부터 30일 동안 원래 목록으로 복원할 수 있어요.'
-        : '기간 제한이 없어요. 실행일을 다시 고르면 메모, 첨부, 시각과 소요시간을 그대로 꺼낼 수 있어요.') +
-      '</p><input id="pocketSearch" placeholder="제목, 메모, 카테고리 검색" aria-label="보관한 업무 검색"><div id="pocketRows"></div>';
+        : '오늘 날짜로 꺼냅니다. 시각과 메모, 첨부는 유지하고 이전 기한은 비워요.') +
+      '</p><input id="pocketSearch" placeholder="제목, 메모, 카테고리 검색" aria-label="업무 검색"><div id="pocketRows" class="' +
+      kind +
+      '"></div>';
     function draw() {
       const q = $('pocketSearch').value.trim().toLowerCase(),
         items = rows.filter(
@@ -471,7 +520,7 @@
               '<article class="pocket-row" data-pid="' +
               esc(id) +
               '"><strong>' +
-              esc(t.text || '제목 없는 일') +
+              esc(t.text?.trim() || '제목 없는 업무') +
               '</strong><small>' +
               esc(info.join(' · ')) +
               '</small>' +
@@ -482,12 +531,10 @@
                   '일 이내 · ' +
                   new Date(until).toLocaleString('ko-KR') +
                   '까지</p>'
-                : '<div class="dx-grid"><label>새 실행일<input type="date" class="p-date" value="' +
-                  curDate +
-                  '"></label><label>새 기한 · 선택<input type="date" class="p-deadline"></label></div>') +
+                : '') +
               '<div class="dx-actions">' +
-              button('restore', trash ? '원래 자리로 복원' : '새 날짜로 꺼내기', 'strong') +
-              (trash ? '' : button('discard', '휴지통으로')) +
+              button('restore', trash ? '원래 자리로 복원' : '오늘로 꺼내기', 'strong') +
+              (trash ? button('purge', '영구 삭제', 'pocket-danger') : button('discard', '휴지통으로')) +
               '</div></article>'
             );
           })
@@ -500,23 +547,20 @@
       const a = e.target.dataset.pocket;
       if (a) open(a);
     };
-    $('pocketRows').onclick = (e) => {
+    $('pocketRows').onclick = async (e) => {
       const a = e.target.dataset.pocket;
       if (!a) return;
       const row = e.target.closest('article'),
         id = row.dataset.pid;
       if (a === 'discard') return toTrash(id);
-      if (a === 'restore')
-        restore(
-          kind,
-          id,
-          trash ? cache[kind][id].date : row.querySelector('.p-date').value,
-          row.querySelector('.p-deadline')?.value,
-        );
+      if (a === 'restore') return restore(kind, id);
+      if (trash && a === 'purge' && (await purge(id)) && n === seq && row.isConnected) {
+        rows = rows.filter(([key]) => key !== id);
+        draw();
+      }
     };
   }
   $('openPocket').onclick = () => open();
-  $('openTrash').onclick = () => open('trash');
   setInterval(sweep, 3600000);
   if (USER && dayReady) sweep();
   window.Pocket = {

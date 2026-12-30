@@ -17,7 +17,6 @@
     10: '생활 모드',
     11: '빠른 조작과 통합 검색',
     14: '회의 후속 업무',
-    15: '선행 업무',
     16: '성과 정리',
     17: '인수인계',
     19: '시작·마감 브리핑',
@@ -112,7 +111,6 @@
     timed: '시간이 정해진 일',
     review: '다시 확인',
     free: '여유가 있을 때',
-    blocked: '선행 업무 대기',
     park: '대기·보류',
     future: '예정',
     done: '완료',
@@ -148,19 +146,8 @@
     const out = K.entries(snapshot(), a, b, life);
     if (curDate >= a && curDate <= b)
       out.push(...live(true).filter((r) => r.box && r.life === life && titled(r)));
-    return out.sort((x, y) => x.ds.localeCompare(y.ds));
+    return K.visibleRows(out).sort((x, y) => x.ds.localeCompare(y.ds));
   }
-  function index() {
-    const m = new Map();
-    for (const d of Object.keys(cache).sort())
-      for (const dd of Object.keys(cache[d]).sort()) {
-        if (d + '-' + dd >= curDate) continue;
-        for (const c of cache[d][dd].cats) for (const t of c.tasks) m.set(key(t), t);
-      }
-    for (const x of live(true)) m.set(x.id, x.t);
-    return m;
-  }
-  const blocked = (x) => (on(15) ? K.blocked(x.t, index()) : []);
   function patch(ds, raw) {
     const ym = ds.slice(0, 7),
       md = cache[ym];
@@ -290,7 +277,7 @@
   </details>
   ${featureGroup('오늘 화면과 생활', [1, 10, 11, 8, 9, 19, 20])}
   ${featureGroup('업무와 시간 관리', [2, 3, 4, 5, 6, 7])}
-  ${featureGroup('협업과 자료 정리', [14, 15, 16, 17])}
+  ${featureGroup('협업과 자료 정리', [14, 16, 17])}
   ${hint('기능 선택은 이 기기에 저장됩니다. 중복 방지, 저장 확인과 일기 잠금은 항상 적용됩니다.')}
   <button class="dx-btn strong" type="submit">적용</button></div></form>`,
       'settings',
@@ -396,8 +383,6 @@
     section.hidden = !!prefs.classic;
     calendar();
     go(on(1) ? 'home' : 'list');
-    if (!prefs.classic && on(15) && live().some((x) => list(meta(x.t).deps).length))
-      span(shift(curDate, -35), curDate).then(schedule);
   }
   function schedule() {
     clearTimeout(refreshId);
@@ -551,6 +536,8 @@
     timer = null;
     set('running', null);
     tick();
+    paintTaskTimers();
+    refreshHistory(t);
     schedule();
     return true;
   }
@@ -567,20 +554,13 @@
       toast('일지를 다시 확인해 주세요.');
       return false;
     }
-    if (blocked(x).length) {
-      toast('선행 업무를 먼저 완료하거나 연결을 해제해 주세요.');
-      return false;
-    }
     return true;
   }
   function start(x) {
+    if (x && timer?.key === x.id) return pause();
     if (!ready(x) || x.t.done) return;
-    if (window.DiaryLinks?.has(x.t) && !x.t.gcalId) return toast('Google 일정 등록 후 완료해 주세요');
+    if (window.DiaryLinks?.has(x.t) && !x.t.gcalId) return toast('Google 일정 등록 후 시작해 주세요');
     if (curDate !== todayStr() || restStart) return toast('오늘 날짜에서 휴식을 마친 뒤 시작해 주세요.');
-    if (timer?.key === x.id) {
-      pause();
-      return;
-    }
     if (timer && !pause('switch')) return;
     const v = { sid: uid8() + uid8(), date: curDate, key: x.id, label: x.t.text, start: Date.now() };
     if (!set('running', v)) return;
@@ -595,8 +575,8 @@
     schedule();
   }
   async function complete(x) {
-    if (!ready(x) || x.t.done) return;
-    if (window.DiaryLinks?.has(x.t) && !x.t.gcalId) return toast('Google 일정 등록 후 완료해 주세요');
+    if (!ready(x) || x.t.done || window.Pocket?.busy) return;
+    if (window.DiaryLinks?.has(x.t)) return toast('Google 일정 반영 후 완료해 주세요');
     if (timer?.key === x.id && !pause('finish')) return;
     const t = x.t,
       metaDone = { doneAt: curDate, completedAt: Date.now() };
@@ -636,14 +616,11 @@
       .filter(Boolean)
       .join(' · ');
     return `<div class="dx-row ${selected === id ? 'is-picked' : ''}"><button class="dx-title" data-act="select" data-val="${e(id)}"><strong>${rank >= 0 ? '<span class="dx-num">' + (rank + 1) + '</span>' : ''}${e(t.text)}</strong><small class="${label === bins.over ? 'over' : ''}">${e(badge)}</small></button><div class="dx-actions">
-  ${!compact && !t.done && on(3) && curDate === todayStr() ? btn('start', timer?.key === id ? '정지' : list(p.log).some((l) => l.ms) ? '재개' : '시작', id) : ''}
-  ${!t.done && on(11) ? btn('done', '완료', id, 'ok') : ''}</div></div>`;
+  ${!compact && !t.done && on(3) && curDate === todayStr() ? btn('start', timerLabel(t), id) : ''}
+  </div></div>`;
   }
   function buckets(rows) {
-    const idx = index(),
-      map = group(rows, (x) =>
-        K.bin(on(15) ? x.t : { ...x.t, plus: { ...meta(x.t), deps: [] } }, curDate, idx, x.box),
-      );
+    const map = group(rows, (x) => K.bin(x.t, curDate, null, x.box));
     for (const [k, items] of map)
       items.sort((x, y) => {
         const rank = { over: 'deadline', timed: 'time', must: 'deadline', future: 'due' }[k];
@@ -680,16 +657,10 @@
     const b = buckets(rows),
       q = view === 'queue',
       getRows = (k) => b.get(k) || [];
-    let ids = q
-      ? ['review', 'blocked', 'park', 'future', 'closed']
-      : ['over', 'must', 'timed', 'review', 'free'];
+    let ids = q ? ['review', 'park', 'future', 'closed'] : ['over', 'must', 'timed', 'review', 'free'];
     const top = ids
       .flatMap(getRows)
-      .filter(
-        (x) =>
-          !K.blocked(x.t, index()).length &&
-          !['park', 'hold', 'reply', 'snooze'].includes(K.route(x.t, curDate)),
-      )
+      .filter((x) => !['park', 'hold', 'reply', 'snooze'].includes(K.route(x.t, curDate)))
       .slice(0, 3);
     const now = curDate === todayStr();
     const focus = now
@@ -717,13 +688,13 @@
           : '';
       })
       .join('');
-    const rest = ['blocked', 'park', 'future', 'closed'].reduce((s, k) => s + getRows(k).length, 0);
+    const rest = ['park', 'future', 'closed'].reduce((s, k) => s + getRows(k).length, 0);
     if (!q && rest)
       bodyHtml += on(4)
         ? btn('view', '대기·예정·종료 ' + rest + '건 보기', 'queue')
         : panel(
             '기타',
-            ['blocked', 'park', 'future', 'closed']
+            ['park', 'future', 'closed']
               .flatMap(getRows)
               .map((x) => taskLineHtml(x, true))
               .join(''),
@@ -759,16 +730,14 @@
   }
   function taskAside(x) {
     const p = meta(x.t),
-      logs = list(p.log),
-      dep = blocked(x);
+      logs = K.activity(x.t);
     const since = shift(curDate, -35);
     const pred = on(7) ? K.predict(x.t, historyRows(since, curDate), since, curDate) : null;
     return panel(
       x.t.text,
       `${hint([cname(x), x.t.due ? '실행 ' + x.t.due : '날짜 미정', fmt(x.t.dur)].join(' · '))}
-   ${line('누적 측정', fmt(sum(logs, (r) => r.ms) / 60000))}
+   ${line('누적 측정', fmt(K.logs([x], '0000-01-01', '9999-12-31').minutes))}
    ${p.next ? line('다음 행동', p.next) : ''}
-   ${dep.length ? hint('먼저 확인할 일 · ' + dep.map((k) => index().get(k)?.text || '연결된 과거 업무').join(', ')) : ''}
    ${pred ? hint('최근 36일 유사 업무 ' + pred.n + '건의 측정 중앙값은 ' + fmt(pred.minutes) + '입니다.') : on(7) ? hint('유사한 완료 업무의 타이머 기록이 3건 이상이면 예상 시간을 표시합니다.') : ''}
    ${x.t.note ? `<pre>${e(x.t.note)}</pre>` : ''}
    ${logs
@@ -776,7 +745,7 @@
      .slice(-4)
      .map((l) => line(l.note, l.date))
      .join('')}
-   <div class="dx-actions">${btn('edit', '상태·진척 관리', x.id, 'strong')}${btn('original', '원본 열기', x.id) + btn('store', '보관', x.id) + btn('discard', '휴지통', x.id)}${on(5) ? btn('project', '프로젝트', x.pid) : ''}</div>`,
+   <div class="dx-actions">${btn('edit', '업무 상세 · 완료', x.id, 'strong')}${on(5) ? btn('project', '프로젝트', x.pid) : ''}</div>`,
       'dx-selected',
     );
   }
@@ -883,159 +852,7 @@
   }
   function edit(x) {
     if (!x) return toast('현재 목록에 없는 업무입니다.');
-    const { t, id } = x,
-      p = meta(t),
-      deps = list(p.deps),
-      arr = live(true).filter((y) => y.life === x.life && y.id !== id && titled(y));
-    const labels = new Map(arr.map((y) => [y.id, y.t.text]));
-    for (const d of deps) if (!labels.has(d)) labels.set(d, index().get(d)?.text || '이전 목록에 있는 업무');
-    const active = p.route || (t.status === 'hold' ? 'hold' : 'active');
-    show(
-      t.text || '업무 관리',
-      `<form id="dx-editor" class="dx-stack">
-   <div class="dx-actions">${on(3) && !t.done && curDate === todayStr() ? btn('start', timer?.key === id ? '일시정지' : '시작 / 재개', id) : ''}${!t.done ? btn('done', '바로 완료', id, 'ok') : ''}${btn('original', '원본과 첨부', id) + btn('store', '보관', id) + btn('discard', '휴지통', id)}</div>
-   ${p.meeting ? btn('meeting', '회의록 · ' + p.meeting.title, id) : ''}
-   ${
-     !t.done
-       ? `<div class="dx-grid"><label>진행 상태<select id="dx-status">${['wait', 'doing', 'hold'].map((s) => opt(s, statuses[s], s === t.status)).join('')}</select></label>
-   ${
-     on(4)
-       ? `<label>분류<select id="dx-route">${Object.entries(routes)
-           .map(([k, v]) => opt(k, v, active === k))
-           .join('')}</select></label>${field('review', '다시 확인할 날', p.review, 'date')}`
-       : ''
-   }</div>`
-       : ''
-   }
-   ${x.life ? field('project', '개인 프로젝트', p.project) : ''}
-   ${field('next', '다음 행동', p.next)}
-   ${on(15) && !t.done ? `<details ${deps.length ? 'open' : ''}><summary>먼저 끝내야 하는 일 · ${deps.length}건</summary><div class="dx-checks">${[...labels].map(([k, v]) => `<label class="dx-check"><input type="checkbox" name="deps" value="${e(k)}" ${deps.includes(k) ? 'checked' : ''}>${e(v)}</label>`).join('') || empty('연결할 다른 업무가 없습니다.')}</div></details>` : ''}
-   ${
-     on(2)
-       ? `<div class="dx-grid"><label>이번 기록<select id="dx-kind">${[
-           ['', '선택 안 함'],
-           ['progress', '진행 중'],
-           ['partial', '계획 분량 달성'],
-           ['normal', '정상 완료'],
-           ['change', '일정 변경'],
-           ['late', '착수 지연'],
-           ['overrun', '시간 초과'],
-           ['external', '외부 요인'],
-           ['missed', '미착수'],
-         ]
-           .map(([k, v]) => opt(k, v))
-           .join(
-             '',
-           )}</select></label>${field('manual', '추가 작업 시간(분)', '', 'number', 'min="1" max="1440"')}</div>
-   <label>진척·결과·사유<textarea rows="3" id="dx-note" placeholder="이번에 달라진 내용만 남기세요"></textarea></label>
-   ${hint('추가 작업 시간은 타이머와 별도로 더합니다. 정상 완료를 선택하면 저장과 함께 완료됩니다.')}
-   ${field('change', '변경할 실행일 (일정 변경 시)', t.due, 'date')}`
-       : ''
-   }
-   <button class="dx-btn strong" type="submit">저장</button>
-   <details><summary>측정·진척 이력</summary>${
-     list(p.log)
-       .map((z) =>
-         line(
-           [z.date, K.reason({ kind: z.type }), z.note].filter(Boolean).join(' · '),
-           z.ms ? restHMS(z.ms) : '',
-         ),
-       )
-       .join('') || empty()
-   }</details></form>`,
-      'edit',
-    );
-    $('dx-editor').oninput = () => {
-      $('dx-editor').dataset.edited = 'yes';
-    };
-    $('dx-editor').onsubmit = async (ev) => {
-      ev.preventDefault();
-      if (current(id)?.t !== t || !dayReady) return toast('변경된 목록에서 다시 열어 주세요.');
-      const next = { ...p, next: value('next') },
-        kind = value('kind'),
-        note = value('note'),
-        ms = +value('manual') * 60000;
-      if (x.life) next.project = value('project');
-      if (!t.done && on(15)) {
-        next.deps = [...body.querySelectorAll('[name=deps]:checked')].map((b) => b.value);
-        if (K.cycle(id, next.deps, index())) return toast('서로를 기다리는 연결은 만들 수 없습니다.');
-        if (
-          (kind === 'normal' || (value('status') === 'doing' && t.status !== 'doing')) &&
-          K.blocked({ plus: next }, index()).length
-        )
-          return toast('선행 업무가 아직 남아 있습니다.');
-      }
-      if (on(4) && !t.done) {
-        next.route = value('route');
-        next.review = value('review');
-        if (['reply', 'snooze'].includes(next.route) && !next.review)
-          return toast('다시 확인할 날짜를 골라 주세요.');
-        if (next.route === 'active' && active !== 'active') {
-          next.review = '';
-          $('dx-status').value = 'wait';
-        }
-      }
-      if (kind === 'change' && (!value('change') || t.gcalId))
-        return toast(t.gcalId ? '연결된 일정은 원본에서 변경해 주세요.' : '새 실행일을 입력해 주세요.');
-      if (
-        timer?.key === id &&
-        (kind === 'normal' ||
-          kind === 'change' ||
-          value('status') !== 'doing' ||
-          (next.route && next.route !== 'active')) &&
-        !pause('pause')
-      )
-        return;
-      if (kind || note || ms)
-        next.log = [
-          ...list(t.plus?.log),
-          { id: uid8() + uid8(), type: kind || 'progress', date: curDate, note, ms, start: Date.now() },
-        ];
-      else if (t.plus?.log) next.log = t.plus.log;
-      if (kind) {
-        const delayed = K.delay({ kind });
-        if (delayed || kind === 'change' || kind === 'normal' || kind === 'partial') {
-          const r = {
-            id: uid8() + uid8(),
-            date: curDate,
-            kind,
-            reasonCode: delayed ? kind : '',
-            reasonDetail: note,
-            plannedStart: t.time || '',
-            plannedEnd: t.time ? minToHHMM(K.mins(t.time) + t.dur) : '',
-            plannedDuration: t.dur,
-            createdAt: Date.now(),
-            updatedAt: Date.now(),
-          };
-          const history = list(t.delayHistory),
-            old = history.find((z) => z.date === curDate);
-          if (old) {
-            Object.assign(old, {
-              kind,
-              reasonCode: r.reasonCode,
-              reasonDetail: note || old.reasonDetail,
-              updatedAt: r.updatedAt,
-            });
-          } else history.push(r);
-          t.delayHistory = history;
-        }
-        if (kind === 'change') {
-          t.due = value('change');
-          t.timeDay = t.time ? t.due : '';
-        }
-      }
-      t.plus = next;
-      if (!t.done) t.status = next.route && next.route !== 'active' ? 'hold' : value('status') || t.status;
-      if (kind === 'partial' || kind === 'progress') {
-        if (!t.done && (!next.route || next.route === 'active')) t.status = 'doing';
-      }
-      if (t.status === 'hold' && next.route === 'active') next.route = 'hold';
-      x.save();
-      close();
-      renderAll();
-      schedule();
-      if (kind === 'normal' && !t.done) await complete(x);
-    };
+    return original(curDate, x.t.id);
   }
   function planCarry(sources) {
     if (!on(4)) return Promise.resolve(true);
@@ -1164,7 +981,7 @@
         let note = [x.t.text, statuses[x.t.status], x.t.note, meta(x.t).next].filter(Boolean).join(' · ');
         const changed = note !== prev;
         prev = note;
-        const records = list(meta(x.t).log)
+        const records = K.activity(x.t)
           .filter((z) => z.note && !seen.has(z.id))
           .map((z) => {
             seen.add(z.id);
@@ -1198,7 +1015,7 @@
         (x) => `<details><summary>${e((x.t.done ? '✓ ' : statuses[x.t.status] + ' · ') + x.t.text)}</summary>
    ${line('다음 행동', meta(x.t).next || '미입력') + line('실행 / 기한', (x.t.due || '미정') + ' / ' + (x.t.deadline || '미정'))}
    ${trail(links.get(x.id))}${btn('jump', '해당 일지 열기', x.ds + '|' + x.t.id)}
-   ${current(x.id) ? btn('edit', '관리', x.id) : ''}</details>`,
+   ${current(x.id) ? btn('edit', '업무 상세', x.id) : ''}</details>`,
       )
       .join('');
     const listHtml = data
@@ -1403,9 +1220,9 @@
       r = K.report(rows, curDate, curDate);
     const pick = (keys) => keys.flatMap((k) => b.get(k) || []);
     const picks = pick(['over', 'review', 'must', 'timed', 'free'])
-      .filter((x) => !blocked(x).length && ['active', 'review'].includes(K.route(x.t, curDate)))
+      .filter((x) => ['active', 'review'].includes(K.route(x.t, curDate)))
       .slice(0, 3);
-    const later = pick(['review', 'blocked', 'park']).filter((x) => meta(x.t).review || meta(x.t).next);
+    const later = pick(['review', 'park']).filter((x) => meta(x.t).review || meta(x.t).next);
     const hand = rows
       .filter(
         (x) =>
@@ -1479,15 +1296,13 @@
             ']',
         );
         if (t.note) out.push('  ' + t.note);
-        for (const l of list(p.log).filter((z) => z.note && z.date >= a && z.date <= b))
+        for (const l of K.activity(t).filter((z) => z.note && z.date >= a && z.date <= b))
           out.push('  ' + l.date + '  ' + l.note);
         if (!annual) {
           if (t.deadline) out.push('  기한 ' + t.deadline);
           if (p.review) out.push('  확인일 ' + p.review);
           if (p.next) out.push('  다음 행동 · ' + p.next);
           if (p.meeting) out.push('  관련 회의 · ' + p.meeting.date + ' ' + p.meeting.title);
-          for (const id of list(p.deps))
-            out.push('  선행 업무 · ' + (rows.find((y) => y.id === id)?.t.text || '과거 업무 확인 필요'));
           const docs = unique([...list(x.c?.files), ...list(t.files)], (f) => f.id)
             .map((f) => f.name || f.type)
             .filter(Boolean);
@@ -1564,13 +1379,6 @@
     if (el && el !== $('sheet')) flashHit(el);
   }
   async function dispatch(a, v, node) {
-    if (a === 'store' || a === 'discard') {
-      const form = $('dx-editor');
-      if (form && form.dataset.edited) return toast('변경한 내용을 먼저 저장한 뒤 옮겨 주세요.');
-      const row = current(v);
-      if (!row) return;
-      return Pocket.move([row.t], a === 'store' ? 'saved' : 'trash');
-    }
     const x = current(v);
     if (node.closest('#moreMenu') && (a === 'view' || a === 'mode')) window.scrollTo(0, 0);
     if (a === 'view') {
@@ -1604,16 +1412,7 @@
       return;
     }
     if (a === 'edit') return edit(x);
-    if (a === 'done' || a === 'start') {
-      if (!x) return;
-      if (detail === 'edit') close();
-      node.disabled = true;
-      try {
-        return a === 'done' ? await complete(x) : start(x);
-      } finally {
-        node.disabled = false;
-      }
-    }
+    if (a === 'start') return start(x);
     if (a === 'pause') {
       if (timer && timer.date !== curDate) {
         await loadDay(timer.date);
@@ -1629,11 +1428,6 @@
         return;
       }
       return pause();
-    }
-    if (a === 'original' && x) return original(curDate, x.t.id);
-    if (a === 'meeting' && x) {
-      const m = meta(x.t).meeting;
-      return original(m.date, '', m.id);
     }
     if (a === 'jump' || a === 'noteJump') {
       const [d, id] = v.split('|');
@@ -1748,27 +1542,253 @@
   document.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape' && topOverlay() === modal) close();
   });
-  function toolsFor(row, t) {
-    if (!on(11) && !on(3) && !on(4) && !on(15) && !on(2)) return;
-    const chip = row.querySelector('.status-chip');
-    if (!chip) return;
-    const editBtn = document.createElement('button');
-    editBtn.type = 'button';
-    editBtn.className = 'dx-mini';
-    editBtn.textContent = '관리';
-    editBtn.title = '상태·진척·타이머·선행 업무';
-    editBtn.onclick = () => edit(current(key(t)));
-    chip.after(editBtn);
-    if (on(11) && !t.done) {
-      const b = document.createElement('button');
-      b.className = 'dx-mini dx-done';
-      b.textContent = '✓';
-      b.title = '바로 완료';
-      b.setAttribute('aria-label', '바로 완료');
-      b.onclick = () => complete(current(key(t)));
-      editBtn.after(b);
+  const timerNames = {
+    pause: '일시정지',
+    finish: '완료 시 측정',
+    switch: '다른 업무로 전환',
+    rest: '휴식 전 측정',
+  };
+  function timerLabel(t) {
+    return timer?.key === key(t)
+      ? '일시정지'
+      : list(meta(t).log).some((z) => z.ms || timerNames[z.type])
+        ? '재개'
+        : '시작';
+  }
+  function paintTimer(b, t) {
+    const label = timerLabel(t),
+      active = timer?.key === key(t);
+    b.title = label;
+    b.setAttribute('aria-label', label);
+    b.classList.toggle('is-running', active);
+    if (b.classList.contains('task-play')) {
+      const path = active
+        ? 'M6 4h4v16H6zM14 4h4v16h-4z'
+        : 'M6 4.7Q6 3 7.6 4L20 11.1q1.6.9 0 1.8L7.6 20Q6 21 6 19.3Z';
+      b.innerHTML = `<svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="${path}"/></svg>`;
+    } else b.textContent = label;
+  }
+  function timerButton(t, icon) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = icon ? 'task-play' : 'mini-btn note-timer';
+    b.dataset.timerTask = t.id;
+    b.onclick = () => {
+      const x = live(true).find((row) => row.t === t);
+      if (x) start(x);
+    };
+    paintTimer(b, t);
+    return b;
+  }
+  function paintTaskTimers() {
+    const byId = new Map(live(true).map((x) => [x.t.id, x.t]));
+    document.querySelectorAll('[data-timer-task]').forEach((b) => {
+      const t = byId.get(b.dataset.timerTask);
+      if (t) paintTimer(b, t);
+    });
+  }
+  function recordLabel(z) {
+    const title =
+      timerNames[z.type] ||
+      (z.type === 'delay' ? '지연 기록' : z.type === 'normal' ? '지연 없음' : K.reason({ kind: z.type }));
+    const time =
+      z.source === 'log' && z.start && timerNames[z.type]
+        ? new Date(z.start).toLocaleTimeString('ko-KR', {
+            hour12: false,
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+          })
+        : z.record.actualStart;
+    return [
+      z.date,
+      time,
+      title,
+      z.ms || timerNames[z.type] ? restHMS(z.ms || 0) : '',
+      z.record.reasonCode && reasonLabel(z.record.reasonCode),
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }
+  async function removeRecord(t, ctx, z) {
+    const p = meta(t),
+      ds = curDate,
+      uid = owner;
+    if (
+      !(await askConfirm(
+        recordLabel(z) +
+          (z.note ? ' · ' + z.note.slice(0, 85) : '') +
+          '\n이 기록만 삭제합니다. 업무와 Google 일정은 유지됩니다.',
+        { title: '선택한 이력을 삭제할까요?', ok: '이력 삭제', danger: true },
+      ))
+    )
+      return;
+    if (
+      !dayReady ||
+      curDate !== ds ||
+      uid !== owner ||
+      !taskStillLive(t) ||
+      window.Pocket?.busy ||
+      !list(z.source === 'log' ? p.log : t.delayHistory).includes(z.record)
+    )
+      return toast('기록이 바뀌어 삭제하지 않았어요. 다시 열어 주세요.');
+    const removed = new Set(list(p.removedRecords));
+    function remove(source, target) {
+      const container = source === 'log' ? p : t;
+      container[source] = list(container[source]).filter((entry) => entry !== target);
+      if (target.id) removed.add(source + '/' + target.id);
+    }
+    remove(z.source, z.record);
+    if (z.mirror) remove('delayHistory', z.mirror);
+    (t.plus ||= {}).removedRecords = [...removed];
+    ctx.save();
+    refreshHistory(t);
+    paintTaskTimers();
+    refreshDelayButtons();
+    schedule();
+    if (ctx.priv) {
+      clearTimeout(privTimer);
+      await savePriv();
+    } else if (ctx.inbox) {
+      clearTimeout(inboxTimer);
+      await saveInbox();
+    } else {
+      clearTimeout(saveTimer);
+      await saveNowConfirmed();
     }
   }
+  function paintHistory(box, t, ctx) {
+    const rows = K.activity(t).reverse();
+    box.replaceChildren();
+    const title = document.createElement('summary');
+    title.textContent = '측정·진척 이력 ' + rows.length;
+    box.appendChild(title);
+    if (!rows.length) {
+      box.insertAdjacentHTML('beforeend', hint('아직 기록이 없어요.'));
+      return;
+    }
+    for (const z of rows) {
+      const entry = document.createElement('div');
+      entry.className = 'task-record';
+      entry.innerHTML = `<div><b>${e(recordLabel(z))}</b>${z.note ? '<p>' + e(z.note) + '</p>' : ''}</div><button class="mini-btn remove-record" type="button" aria-label="${e(recordLabel(z))} 이력 삭제">삭제</button>`;
+      entry.querySelector('button').onclick = () => removeRecord(t, ctx, z);
+      box.appendChild(entry);
+    }
+  }
+  function refreshHistory(t) {
+    document.querySelectorAll('.task-history').forEach((box) => {
+      if (box.dataset.task === t.id) box.refresh?.();
+    });
+  }
+  const finishing = new Set();
+  function toolsFor(row, t, ctx) {
+    const canTime = !t.done && on(3) && curDate === todayStr();
+    const chip = row.querySelector('.status-chip');
+    if (canTime && chip) chip.after(timerButton(t, true));
+    const panel = row.querySelector('.attach-panel');
+    if (!panel) return;
+    const actions = document.createElement('div');
+    actions.className = 'note-actions';
+    panel.prepend(actions);
+    const button = (text, cl, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'mini-btn ' + cl;
+      b.textContent = text;
+      b.onclick = fn;
+      actions.appendChild(b);
+      return b;
+    };
+    if (canTime) actions.appendChild(timerButton(t, false));
+    if (!t.done || list(t.delayHistory).length)
+      button('진척·지연 기록', 'note-progress', () => openDelayModal(t, ctx));
+    if (meta(t).meeting) {
+      const m = meta(t).meeting;
+      button('회의록 열기', 'note-meeting', () => original(m.date, '', m.id));
+    }
+    button('보관', 'pocket-store', () => Pocket.move([t], 'saved'));
+    const finish = button(t.done ? '완료 취소' : '업무 완료', 'note-finish', async () => {
+      if (finishing.has(t.id) || !dayReady || !taskStillLive(t)) return;
+      finishing.add(t.id);
+      finish.disabled = true;
+      try {
+        if (t.done) await reopenTask(t, ctx);
+        else await complete(live(true).find((x) => x.t === t));
+      } finally {
+        finishing.delete(t.id);
+        finish.disabled = false;
+      }
+    });
+    const more = document.createElement('div');
+    more.className = 'note-progress-fields';
+    const p = meta(t);
+    const active = p.route || (t.status === 'hold' ? 'hold' : 'active');
+    const isPersonal = ctx.priv || ctx.cat?.priv;
+    more.innerHTML = `<div class="note-meta">
+      ${
+        !t.done && on(4)
+          ? `<label>분류<select class="note-route">${Object.entries(routes)
+              .map(([k, v]) => opt(k, v, k === active))
+              .join('')}</select></label>
+        <label>다시 확인할 날<input type="date" class="note-review" value="${e(p.review)}"></label>`
+          : ''
+      }
+      ${isPersonal ? `<label>개인 프로젝트<input class="note-project" value="${e(p.project)}"></label>` : ''}
+      <label>다음 행동<input class="note-next" value="${e(p.next)}" placeholder="다음에 할 일"></label>
+    </div><details class="task-history"></details>`;
+    panel.querySelector('.qnote').after(more);
+    for (const name of ['next', 'project']) {
+      const field = more.querySelector('.note-' + name);
+      if (field)
+        field.oninput = () => {
+          (t.plus ||= {})[name] = field.value;
+          ctx.save();
+        };
+    }
+    const route = more.querySelector('.note-route'),
+      review = more.querySelector('.note-review');
+    if (route) {
+      const requiresDate = (v) => ['reply', 'snooze'].includes(v);
+      route.onchange = async () => {
+        const value = route.value;
+        let date = review.value;
+        if (requiresDate(value) && !date) {
+          date = await askInput({
+            title: '다시 확인할 날',
+            desc: '확인 날짜를 선택해 주세요.',
+            type: 'date',
+            value: shift(curDate, 1),
+          });
+          if (!date || !taskStillLive(t)) {
+            route.value = active;
+            return;
+          }
+        }
+        const status = value === 'active' ? 'wait' : 'hold';
+        if (!beforeStatus(t, status)) {
+          route.value = active;
+          return;
+        }
+        Object.assign((t.plus ||= {}), { route: value, review: value === 'active' ? '' : date });
+        t.status = status;
+        ctx.save();
+        ctx.rerender();
+      };
+      review.onchange = () => {
+        if (requiresDate(route.value) && !review.value) {
+          review.value = meta(t).review || '';
+          return toast('다시 확인할 날짜를 골라 주세요.');
+        }
+        (t.plus ||= {}).review = review.value;
+        ctx.save();
+      };
+    }
+    const history = more.querySelector('.task-history');
+    history.dataset.task = t.id;
+    history.refresh = () => paintHistory(history, t, ctx);
+    history.refresh();
+  }
+
   function archive() {
     const box = $('deskArchive');
     box.hidden = !on(11);
@@ -1829,20 +1849,13 @@
     });
   }
   function beforeStatus(t, next) {
+    if (!dayReady || t.done || next === 'done') return false;
     if (window.DiaryLinks?.has(t) && !t.gcalId) {
       toast('Google 일정 등록 후 상태를 바꿔 주세요');
       return false;
     }
-    if (next === 'done' || next === 'doing') {
-      const x = current(key(t));
-      if (x && blocked(x).length) {
-        toast('선행 업무가 남아 있습니다. 관리에서 확인하세요.');
-        return false;
-      }
-    }
-    if (next !== 'doing' && timer?.key === key(t) && !pause(next === 'done' ? 'finish' : 'pause'))
-      return false;
-    if (t.plus && next !== 'done') {
+    if (next !== 'doing' && timer?.key === key(t) && !pause('pause')) return false;
+    if (t.plus) {
       t.plus.route = next === 'hold' ? 'hold' : 'active';
       t.plus.review = '';
     }
@@ -1922,6 +1935,7 @@
     if (owner && ev.key === 'daily2:' + owner + ':running') {
       timer = get('running', null);
       tick();
+      paintTaskTimers();
       schedule();
     }
   });
@@ -1943,6 +1957,7 @@
     settings,
     planCarry,
     toolsFor,
+    refreshHistory,
     catTools,
     follow,
     beforeStatus,

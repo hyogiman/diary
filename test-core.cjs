@@ -72,10 +72,7 @@ test('timer, legacy duration and carried snapshots count once', () => {
     ds,
     '2026-12-31',
   );
-  assert.deepEqual(
-    [r.done.length, r.minutes, r.urgentMin, r.switches, r.delays.length],
-    [1, 10, 10, 1, 1],
-  );
+  assert.deepEqual([r.done.length, r.minutes, r.urgentMin, r.switches, r.delays.length], [1, 10, 10, 1, 1]);
 });
 test('estimates wait for 3 distinct measured tasks and use the median', () => {
   const history = [20, 60, 30].map((n, i) =>
@@ -101,4 +98,41 @@ test('privacy boundary and multi-year project association', () => {
   assert.equal(K.group(r, (x) => x.id).size, 1);
   assert.equal(K.group(r, (x) => x.pid).size, 1);
   assert.equal(K.entries(d, ds, '2027-01-31', true).length, 1);
+});
+
+test('deleted history stays out of carried totals without deleting old source pages', () => {
+  const old = task('a', {
+    plus: {
+      log: [
+        { id: 'timer', date: ds, ms: 600000 },
+        { id: 'timer2', date: ds, ms: 60000 },
+      ],
+    },
+    delayHistory: [{ id: 'record', date: ds, kind: 'late', reasonDetail: 'test' }],
+  });
+  const next = task('b', { origin: 'a', plus: { removedRecords: ['log/timer', 'delayHistory/record'] } });
+  const rows = [row(old), row(next, K.shift(ds, 1))];
+  const report = K.logs(rows, ds, K.shift(ds, 1));
+  assert.equal(report.minutes, 1);
+  assert.equal(report.delays.length, 0);
+  assert.equal(report.updates.length, 0);
+  assert.equal(old.plus.log.length, 2);
+  assert.equal(K.bin(task('c', { plus: { deps: ['other'] } }), ds, new Map()), 'free');
+});
+test('manual minutes only add to measured time when selected, legacy mirrored notes show once', () => {
+  const t = task('a', {
+    plus: {
+      log: [
+        { id: '1', date: ds, ms: 120000 },
+        { id: '2', type: 'partial', note: 'test', date: ds, start: 1000 },
+      ],
+    },
+    delayHistory: [
+      { id: 'p', date: ds, kind: 'partial', reasonDetail: 'test', updatedAt: 1000 },
+      { id: 'm', date: ds, actualDuration: 15, extra: true },
+    ],
+  });
+  assert.equal(K.activity(t).length, 3);
+  assert.equal(K.logs([row(t)], ds, ds).minutes, 17);
+  assert.equal(K.logs([row(t)], ds, ds).updates.length, 1);
 });

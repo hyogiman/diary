@@ -66,6 +66,7 @@
         partial: '분량 달성',
         change: '일정 변경',
         progress: '진행 기록',
+        manual: '직접 입력한 시간',
       }[r.kind] || '기존 사유'
     );
   }
@@ -127,7 +128,6 @@
     const r = route(t, ds);
     if (['closed', 'done'].includes(r)) return r;
     if (t.deadline && t.deadline < ds) return 'over';
-    if (blocked(t, index).length) return 'blocked';
     if (r === 'review') return 'review';
     if (r !== 'active') return 'park';
     const at = t.due || t.timeDay || (box ? '' : t.time ? ds : '');
@@ -188,27 +188,87 @@
       total: b - a,
     };
   }
+  // Carried snapshots can contain a copy of the same record. Suppress only the
+  // selected record in aggregates without rewriting earlier diary pages.
+  function visibleRows(rows) {
+    const removed = new Map();
+    for (const x of rows) {
+      const ids = list(meta(x.t).removedRecords);
+      if (!ids.length) continue;
+      if (!removed.has(x.id)) removed.set(x.id, new Set());
+      for (const id of ids) removed.get(x.id).add(id);
+    }
+    if (!removed.size) return rows;
+    return rows.map((x) => {
+      const ids = removed.get(x.id);
+      if (!ids) return x;
+      const log = list(meta(x.t).log).filter((z) => !ids.has('log/' + z.id));
+      const delayHistory = list(x.t.delayHistory).filter((z) => !ids.has('delayHistory/' + z.id));
+      return { ...x, t: { ...x.t, plus: { ...meta(x.t), log }, delayHistory } };
+    });
+  }
+  function activity(t) {
+    const logs = list(meta(t).log).map((z) => ({ ...z, record: z, source: 'log' }));
+    for (const r of list(t.delayHistory)) {
+      if (!(r.kind || r.reasonCode || r.reasonDetail || r.actualDuration || r.actualStart)) continue;
+      // Older editors wrote a second copy to the daily reason record in the same save.
+      const twin = logs.find(
+        (z) =>
+          z.source === 'log' &&
+          z.type === r.kind &&
+          z.date === r.date &&
+          z.start &&
+          z.start === r.updatedAt &&
+          (z.note || '') === (r.reasonDetail || '') &&
+          !r.actualDuration &&
+          !r.actualStart &&
+          (!r.reasonCode || r.reasonCode === r.kind),
+      );
+      if (twin) twin.mirror = r;
+      else
+        logs.push({
+          id: r.id,
+          date: r.date,
+          type: r.kind || (r.reasonCode ? 'delay' : r.reasonDetail ? 'progress' : 'manual'),
+          start: r.createdAt,
+          ms: (r.actualDuration || 0) * 60000,
+          note: r.reasonDetail,
+          source: 'delayHistory',
+          record: r,
+        });
+    }
+    return logs.sort(
+      (a, b) => String(a.date || '').localeCompare(String(b.date || '')) || (a.start || 0) - (b.start || 0),
+    );
+  }
   function logs(rows, a, b) {
     const events = [],
       manual = [],
       delays = [],
       updates = [];
-    for (const x of rows) {
-      for (const e of list(meta(x.t).log)) {
+    for (const x of visibleRows(rows)) {
+      for (const e of activity(x.t)) {
         if (e.date < a || e.date > b) continue;
-        if (e.ms > 0) events.push({ ...e, x });
+        if (e.source === 'log' && e.ms > 0) events.push({ ...e, x });
         if (e.note || e.type === 'progress') updates.push({ ...e, x });
       }
       for (const r of list(x.t.delayHistory)) {
         if (r.date < a || r.date > b) continue;
         if (delay(r)) delays.push({ ...r, x });
         if (r.actualDuration > 0)
-          manual.push({ id: r.id, date: r.date, ms: r.actualDuration * 60000, x, legacy: true });
+          manual.push({
+            id: r.id,
+            date: r.date,
+            ms: r.actualDuration * 60000,
+            x,
+            legacy: true,
+            extra: !!r.extra,
+          });
       }
     }
     const k = (e) => e.x.id + '|' + e.date;
     const measured = new Set(events.map(k));
-    const times = unique(events.concat(manual.filter((e) => !measured.has(k(e)))), (e) => e.id);
+    const times = unique(events.concat(manual.filter((e) => e.extra || !measured.has(k(e)))), (e) => e.id);
     return {
       times,
       delays: unique(delays, (e) => e.id || k(e)),
@@ -309,6 +369,8 @@
     bin,
     mins,
     capacity,
+    activity,
+    visibleRows,
     logs,
     report,
     predict,

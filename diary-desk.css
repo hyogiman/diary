@@ -71,8 +71,7 @@
   color: #fff;
   border-color: #254e47;
 }
-.dx-btn.ok,
-.dx-mini.dx-done {
+.dx-btn.ok {
   background: #e6f2e8;
   color: #255d40;
   border-color: #bddec6;
@@ -424,15 +423,6 @@
   body:not(.dx-classic) #prioList .task {
     flex-wrap: wrap;
   }
-  body:not(.dx-classic) .task-left {
-    flex-wrap: wrap;
-  }
-  body:not(.dx-classic) .task-name-group {
-    flex-basis: 100%;
-  }
-  body:not(.dx-classic) .task-name-group .task-text {
-    width: 100%;
-  }
   .dx-dialog > header {
     padding: 10px 0;
   }
@@ -500,8 +490,7 @@ body {
   color: var(--ink);
   font-weight: 700;
 }
-.dx-btn.ok,
-.dx-mini.dx-done {
+.dx-btn.ok {
   color: var(--leaf);
   background: var(--tea);
   border-color: color-mix(in srgb, var(--leaf) 32%, transparent);
@@ -747,8 +736,12 @@ body {
   border-radius: 12px;
 }
 .pocket-row {
-  padding: 20px 0 16px;
-  border-bottom: 1px dashed var(--rule);
+  padding: 17px 18px;
+  border: 1.5px solid var(--rule);
+  border-left: 5px solid color-mix(in srgb, var(--leaf) 68%, var(--paper));
+  background: var(--paper);
+  box-shadow: 0 3px 0 var(--line);
+  border-radius: 13px;
   overflow-wrap: anywhere;
 }
 .pocket-row strong {
@@ -772,15 +765,6 @@ body {
   padding: 42px 0;
   text-align: center;
   color: var(--pen);
-}
-.ctl .pocket-store {
-  width: auto;
-  min-height: 32px;
-  padding: 2px 6px;
-  color: var(--pencil);
-  font-size: 0.8rem;
-  background: var(--card);
-  border: 1px dashed var(--rule);
 }
 .task .ctl .del {
   color: color-mix(in srgb, var(--danger) 70%, var(--ink));
@@ -970,13 +954,6 @@ body.paper-ready :is(input[type='date'], input[type='time']):not(#datePick) {
   }
 }
 @media (max-width: 1000px) {
-  .task.task-simple {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .task.task-simple .task-right {
-    flex-wrap: wrap;
-    justify-content: flex-start;
-  }
   .dx-layout {
     gap: 14px;
   }
@@ -1037,9 +1014,6 @@ body.paper-ready :is(input[type='date'], input[type='time']):not(#datePick) {
   }
   #paperPick > section {
     padding: 12px;
-  }
-  .task.task-simple .task-left {
-    flex-wrap: wrap;
   }
   #paperPick button {
     min-height: 40px;
@@ -1134,7 +1108,7 @@ body.paper-ready :is(input[type='date'], input[type='time']):not(#datePick) {
 /* 두 개의 책갈피와 상단 도구 */
 .topbar-in {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto minmax(280px, 1fr);
   max-width: 1044px;
   gap: 10px;
 }
@@ -1189,7 +1163,7 @@ body.paper-ready :is(input[type='date'], input[type='time']):not(#datePick) {
 #openPocket {
   color: var(--leaf);
 }
-#openTrash {
+#diaryBtn {
   color: color-mix(in srgb, var(--danger) 56%, var(--ink));
 }
 .topbar-in .icon-btn svg {
@@ -1217,7 +1191,7 @@ body.paper-ready :is(input[type='date'], input[type='time']):not(#datePick) {
 #schedWrap {
   overscroll-behavior: contain;
 }
-@media (max-width: 740px) {
+@media (max-width: 820px) {
   #topbar {
     padding: 5px 12px 8px;
   }
@@ -1245,10 +1219,30 @@ body.paper-ready :is(input[type='date'], input[type='time']):not(#datePick) {
 
 /* 설정과 더보기. 열려 있는 동안에는 속지의 스크롤을 멈춘다. */
 html:has(
-  :is(.book-menu, #deskModal, #themeModal, #fontModal, #backupModal, #exportMenu, #schedDrawer):not(.hidden)
+  :is(
+    .book-menu,
+    #deskModal,
+    #themeModal,
+    #fontModal,
+    #backupModal,
+    #exportMenu,
+    #schedDrawer,
+    #delayModal,
+    #confirmModal
+  ):not(.hidden)
 ),
 body:has(
-  :is(.book-menu, #deskModal, #themeModal, #fontModal, #backupModal, #exportMenu, #schedDrawer):not(.hidden)
+  :is(
+    .book-menu,
+    #deskModal,
+    #themeModal,
+    #fontModal,
+    #backupModal,
+    #exportMenu,
+    #schedDrawer,
+    #delayModal,
+    #confirmModal
+  ):not(.hidden)
 ) {
   overflow: hidden;
   overscroll-behavior: none;
@@ -1468,5 +1462,426 @@ body:has(
   }
   #settingsMenu details button {
     padding-inline: 9px;
+  }
+}
+
+/* 빠른 기록 도구와 시간표 손잡이 */
+#stickyBtn {
+  color: var(--pencil);
+}
+#memoBankBtn {
+  color: color-mix(in srgb, #6184b8 65%, var(--ink));
+}
+#noteTopBtn {
+  color: color-mix(in srgb, #9a68aa 62%, var(--ink));
+}
+#openPocket {
+  margin-left: 5px;
+}
+.topbar-in .icon-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+#stickyCount {
+  top: 0;
+  right: 0;
+}
+#schedOpen {
+  width: 29px;
+  padding: 13px 0;
+  box-shadow: -2px 2px 6px #64361312;
+}
+#schedOpen:hover {
+  padding-right: 0;
+}
+#schedOpen[aria-expanded='true'] {
+  visibility: hidden;
+}
+@media (max-width: 1130px) {
+  #todayView {
+    padding-right: 22px;
+  }
+}
+@media (max-width: 820px) {
+  .topbar-in .icon-group {
+    gap: 1px;
+  }
+  .topbar-in .icon-btn {
+    width: 41px;
+  }
+  #topbar {
+    padding-inline: 10px;
+  }
+  #schedOpen {
+    width: 25px;
+  }
+}
+@media (max-width: 472px) {
+  #brandName {
+    font-size: 0;
+    width: 36px;
+    height: 40px;
+  }
+  #brandName::before {
+    content: '📔';
+    font-size: 21px;
+  }
+  #topbar {
+    padding-inline: 7px;
+  }
+  .topbar-in .icon-btn {
+    width: clamp(38px, 11.4vw, 45px);
+    height: 41px;
+  }
+  #openPocket {
+    margin-left: 1px;
+  }
+  .topbar-in .icon-btn svg {
+    width: 21px;
+    height: 21px;
+  }
+  #todayView {
+    padding-right: 15px;
+  }
+  #schedOpen {
+    width: 22px;
+    padding: 10px 0;
+  }
+  #schedOpen .sh-txt {
+    font-size: 0.7rem;
+  }
+}
+#pocketRows {
+  display: grid;
+  gap: 17px;
+  margin: 16px 0 3px;
+}
+#pocketRows.trash .pocket-row {
+  border-left-color: color-mix(in srgb, var(--danger) 70%, var(--paper));
+}
+#pocketRows .pocket-danger,
+.remove-record {
+  color: color-mix(in srgb, var(--danger) 72%, var(--ink));
+  border-color: color-mix(in srgb, var(--danger) 36%, var(--card));
+}
+#pocketRows .pocket-danger:hover {
+  background: var(--blush);
+}
+#pocketRows .dx-actions {
+  border-top: 1px dashed var(--rule);
+  padding-top: 13px;
+  gap: 9px;
+}
+.pocket-tabs .dx-btn {
+  flex: 1;
+  min-height: 43px;
+}
+#pocketRows .dx-btn {
+  min-height: 41px;
+}
+#pocketRows .pocket-row small {
+  font-size: 0.86rem;
+}
+#pocketRows .pocket-row strong {
+  line-height: 1.45;
+}
+@media (max-width: 440px) {
+  #pocketRows .pocket-row {
+    padding: 14px 12px;
+  }
+  #pocketRows .dx-btn {
+    padding: 8px 10px;
+  }
+}
+.task-play {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 31px;
+  height: 31px;
+  background: var(--tea);
+  color: var(--leaf);
+  border-radius: 50%;
+}
+.task-play:hover,
+.task-play:focus-visible {
+  box-shadow: 0 0 0 2px var(--line);
+}
+.task-play.is-running,
+.note-timer.is-running {
+  color: var(--pencil);
+  background: var(--tape);
+}
+.status-chip:disabled {
+  cursor: default;
+}
+.task .ctl .del {
+  width: 34px;
+  height: 34px;
+  flex: none;
+}
+.task .ctl .del:hover {
+  background: var(--blush);
+}
+.task .ctl .del svg {
+  pointer-events: none;
+}
+.note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 12px;
+}
+.note-actions .mini-btn {
+  min-height: 38px;
+  padding: 8px 13px;
+  font-size: 0.87rem;
+}
+.note-actions .note-finish {
+  margin-left: auto;
+  background: var(--tea);
+  color: var(--leaf);
+  border-color: color-mix(in srgb, var(--leaf) 32%, var(--paper));
+}
+.note-actions .note-finish:hover {
+  box-shadow: 0 0 0 1px var(--leaf);
+}
+.note-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.note-meta label {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--pen);
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+.note-meta input,
+.note-meta select {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  height: 38px;
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  background-color: var(--field);
+  border-radius: 9px;
+  padding: 6px 9px;
+  font-size: 0.9rem;
+}
+.task-history {
+  margin: 10px 0;
+  border-block: 1px dashed var(--rule);
+  padding: 2px 0;
+}
+.task-history summary {
+  color: var(--pencil);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  font-weight: 650;
+  padding: 10px 3px;
+  cursor: pointer;
+}
+.task-record {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding: 10px 4px;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+.task-record p {
+  white-space: pre-wrap;
+  margin-top: 4px;
+  line-height: 1.5;
+}
+.task-record button {
+  flex: none;
+  min-height: 35px;
+}
+#delayModal .bk-card {
+  overscroll-behavior: contain;
+  max-height: calc(100dvh - 32px);
+}
+#delayModal #deskKind {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+#deskKindInput {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+}
+.dl-extra {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  margin-top: 8px;
+}
+.dl-extra input {
+  accent-color: var(--pencil);
+  width: 17px;
+  height: 17px;
+}
+#delayModal .delay-action-row {
+  grid-template-columns: 1fr 1fr;
+}
+#prioList .task {
+  gap: 6px;
+}
+#prioList .pr-cat {
+  width: 100px;
+}
+#prioList .task-meta {
+  gap: 5px;
+}
+@media (max-width: 900px) {
+  #prioList .task {
+    flex-wrap: wrap;
+  }
+  #prioList .task-meta {
+    width: 100%;
+    padding-left: 0;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+  #prioList .task-text {
+    min-width: 72px;
+  }
+}
+@media (max-width: 580px) {
+  #prioList .pr-cat {
+    max-width: 77px;
+  }
+  #prioList .task {
+    gap: 4px;
+  }
+  #prioList .task-meta {
+    gap: 4px;
+  }
+  .note-actions .mini-btn {
+    padding: 7px 10px;
+  }
+  .note-actions {
+    gap: 6px;
+  }
+  .note-meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .note-meta label:last-child:nth-child(odd) {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 365px) {
+  .note-meta {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .note-actions .mini-btn {
+    padding: 6px 8px;
+    font-size: 0.81rem;
+  }
+}
+@media print {
+  #topbar,
+  #restDock,
+  #fabCat,
+  #schedOpen,
+  #fabStamp,
+  .task .ctl,
+  .task-play,
+  .task .note-btn,
+  .note-actions,
+  .remove-record,
+  .note-progress-fields,
+  .delay-btn {
+    display: none !important;
+  }
+  #todayView {
+    padding-right: 0;
+  }
+  .task.task-simple {
+    break-inside: avoid;
+  }
+}
+
+@media (min-width: 641px) and (max-width: 904px) {
+  .ap-topmeta,
+  .ap-schedule {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+  .ap-schedule-controls {
+    width: 100%;
+  }
+  .ap-schedule-result-tools {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 780px) {
+  .task.task-simple {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 4px;
+  }
+  .task.task-simple .task-right {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .task-name-group .task-text {
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+  }
+  .task-name-group {
+    flex: 1;
+    min-width: 0;
+  }
+}
+@media (max-width: 525px) {
+  #sheet {
+    padding-inline: 10px;
+  }
+  .ap-schedule-row {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+  .note-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .note-actions .note-finish {
+    margin-left: 0;
+  }
+  .note-actions .mini-btn {
+    min-width: 0;
+    white-space: normal;
+    word-break: keep-all;
+  }
+  #prioList .task-meta {
+    justify-content: flex-end;
+  }
+}
+@media (max-width: 370px) {
+  .task.task-simple .task-left {
+    gap: 3px;
+  }
+  .task-left .task-play {
+    width: 28px;
+    height: 28px;
+  }
+  .task-left .note-btn {
+    width: 25px;
   }
 }
