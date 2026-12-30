@@ -1,0 +1,104 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const K = require('./diary-core.js');
+const ds = '2026-12-30';
+const task = (id, p = {}) => ({ id, text: '자료 검토', status: 'doing', ...p });
+const row = (t, d = ds) => ({ ds: d, t, id: K.key(t), c: { id: 'c', name: '검토' }, pid: 'c' });
+test('date boundaries and leap months', () => {
+  assert.deepEqual(K.period(ds, 'week'), ['2026-12-28', '2027-01-03']);
+  assert.deepEqual(K.period('2028-02-01', 'month'), ['2028-02-01', '2028-02-29']);
+  assert.deepEqual(K.months(ds, '2027-02-01'), ['2026-12', '2027-01', '2027-02']);
+});
+test('one weekly task, six daily appearances and a subsequent completion', () => {
+  const rows = Array.from({ length: 6 }, (_, i) =>
+    row(task('s' + i, { origin: 'a', goal: 'g' }), K.shift('2026-08-10', i)),
+  );
+  rows.push(row(task('last', { origin: 'a', done: true }), '2026-09-03'));
+  const r = K.weekly(rows, 'g', '2026-08-10', '2026-08-16');
+  assert.deepEqual([r.all, r.done, r.later], [1, 0, 1]);
+});
+test('normal and partial completion stay out of delay counts', () => {
+  for (const r of [
+    { actualDuration: 30 },
+    { kind: 'normal', reasonCode: 'other' },
+    { kind: 'partial', reasonCode: 'other' },
+    { reasonCode: 'other', reasonDetail: '지연 아님. 회의 완료함.' },
+    { reasonCode: 'other', reasonDetail: '제시간에 완료함.' },
+    { kind: 'change', reasonCode: 'overrun' },
+  ])
+    assert.equal(K.delay(r), false);
+  for (const r of [{ kind: 'late' }, { reasonCode: 'urgent' }, { kind: 'missed' }, { kind: 'external' }])
+    assert.equal(K.delay(r), true);
+});
+test('overdue and follow-up dates remain visible', () => {
+  const idx = new Map();
+  assert.equal(K.bin(task('a', { deadline: '2026-12-01' }), ds, idx), 'over');
+  assert.equal(K.bin(task('b', { plus: { route: 'reply', review: ds } }), ds, idx), 'review');
+  assert.equal(K.bin(task('c', { plus: { route: 'snooze', review: '2027-01-04' } }), ds, idx), 'park');
+  assert.equal(K.bin(task('d', { status: 'hold' }), ds, idx), 'park');
+});
+test('cycle detection and dependency completion', () => {
+  const t = task('b', { plus: { deps: ['a'] } }),
+    idx = new Map([
+      ['b', t],
+      ['a', task('a')],
+    ]);
+  assert(K.cycle('a', ['b'], idx));
+  assert(!K.cycle('c', ['b'], idx));
+  assert.deepEqual(K.blocked(t, idx), ['a']);
+  idx.get('a').done = true;
+  assert.deepEqual(K.blocked(t, idx), []);
+});
+test('calendar union avoids double charging linked and overlapping time', () => {
+  const tasks = [
+    row(task('a', { due: ds, time: '09:00', dur: 90, gcalId: 'same' })),
+    row(task('b', { due: ds, dur: 40 })),
+  ];
+  const events = [
+    { id: 'same', start: ds + 'T09:00', end: ds + 'T10:30' },
+    { id: 'x', start: ds + 'T10:00', end: ds + 'T11:00' },
+    { id: 'all', allDay: true, start: ds + 'T09:00', end: ds + 'T17:00' },
+  ];
+  const c = K.capacity(tasks, events, ds, { start: '09:00', end: '12:00', buffer: 30 });
+  assert.deepEqual([c.fixed, c.plan, c.overlap, c.left], [120, 40, 30, -10]);
+});
+test('timer, legacy duration and carried snapshots count once', () => {
+  const t = task('a', {
+    plus: { urgent: true, log: [{ id: 'l', ms: 600000, date: ds, type: 'switch' }] },
+    delayHistory: [{ id: 'o', date: ds, actualDuration: 60, reasonCode: 'urgent' }],
+  });
+  const r = K.report(
+    [row(t), row({ ...t, id: 's', origin: 'a', done: true }, '2026-12-31')],
+    ds,
+    '2026-12-31',
+  );
+  assert.deepEqual(
+    [r.done.length, r.minutes, r.urgentMin, r.switches, r.delays.length],
+    [1, 10, 10, 1, 1],
+  );
+});
+test('estimates wait for 3 distinct measured tasks and use the median', () => {
+  const history = [20, 60, 30].map((n, i) =>
+    row(task('job' + i, { plus: { log: [{ id: 'l' + i, date: ds, ms: n * 60000 }] }, done: true })),
+  );
+  assert.equal(K.predict(task('new'), history.slice(0, 2), ds, ds), null);
+  assert.deepEqual(K.predict(task('new'), history, ds, ds), { n: 3, minutes: 30 });
+});
+test('privacy boundary and multi-year project association', () => {
+  const d = {
+    '2026-12-30': {
+      cats: [
+        { id: 'c', tasks: [task('x')] },
+        { id: 'p', priv: true, tasks: [task('p')] },
+      ],
+    },
+    '2027-01-05': {
+      cats: [{ id: 'new', origin: 'c', tasks: [task('next', { origin: 'x', done: true })] }],
+    },
+  };
+  const r = K.entries(d, ds, '2027-01-31');
+  assert.equal(r.length, 2);
+  assert.equal(K.group(r, (x) => x.id).size, 1);
+  assert.equal(K.group(r, (x) => x.pid).size, 1);
+  assert.equal(K.entries(d, ds, '2027-01-31', true).length, 1);
+});
