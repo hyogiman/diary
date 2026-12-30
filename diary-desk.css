@@ -481,3 +481,825 @@
     color: #111;
   }
 }
+
+/* 속지와 색인. The active theme supplies the paper, pen, coloured pencil and rules. */
+body {
+  --pen: color-mix(in srgb, var(--ink) 42%, var(--ink-soft));
+  --pencil: color-mix(in srgb, var(--ink) 32%, var(--accent-deep));
+  --line: color-mix(in srgb, var(--rule) 74%, transparent);
+  --tape: color-mix(in srgb, var(--accent) 27%, var(--paper));
+  --tea: color-mix(in srgb, #81ae8e 20%, var(--card));
+  --leaf: color-mix(in srgb, #559569 48%, var(--ink));
+  --blush: color-mix(in srgb, #eb8f90 18%, var(--paper));
+  --bookshadow: 0 3px 0 color-mix(in srgb, var(--rule) 60%, var(--paper)), 0 9px 18px #5736130b;
+}
+#desk,
+#deskModal,
+#deskArchive,
+#paperPick {
+  font-family: inherit;
+  letter-spacing: -0.015em;
+}
+#desk {
+  max-width: 1100px;
+}
+#deskBar {
+  gap: 10px 16px;
+  border: 0;
+  padding: 0;
+  margin: 0 0 22px;
+}
+.dx-nav {
+  flex: 1 1 480px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+  gap: 3px;
+  padding: 0 0 3px;
+  border-bottom: 1.5px solid var(--rule);
+}
+.dx-nav .dx-btn {
+  flex: none;
+  position: relative;
+  white-space: nowrap;
+  padding: 9px 11px;
+  background: transparent;
+  color: var(--pen);
+  border: 0;
+  border-radius: 11px 11px 3px 3px;
+}
+.dx-nav .dx-btn.active {
+  background: var(--card);
+  color: var(--pencil);
+  box-shadow: inset 0 3px var(--accent);
+}
+.dx-nav .dx-btn.active::before {
+  content: '✦';
+  font-size: 0.77em;
+  margin-right: 5px;
+}
+#deskBar > .dx-actions {
+  gap: 4px;
+  margin-left: auto;
+}
+#deskBar > .dx-actions .dx-btn {
+  font-size: 13px;
+  padding: 7px 10px;
+  min-height: 36px;
+}
+#deskBar > .dx-actions .mode {
+  border-style: dashed;
+  background: transparent;
+}
+#deskBar [data-act='drawers']::before,
+#deskBar [data-act='trashbox']::before {
+  content: '';
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  background: currentColor;
+  vertical-align: -2px;
+  margin-right: 4px;
+  clip-path: polygon(
+    0 10%,
+    100% 10%,
+    100% 31%,
+    0 31%,
+    0 40%,
+    95% 40%,
+    95% 92%,
+    5% 92%,
+    5% 40%,
+    32% 40%,
+    32% 55%,
+    68% 55%,
+    68% 40%,
+    0 40%
+  );
+}
+#deskBar [data-act='trashbox']::before {
+  clip-path: polygon(
+    33% 0,
+    67% 0,
+    68% 12%,
+    96% 12%,
+    96% 26%,
+    4% 26%,
+    4% 12%,
+    33% 12%,
+    33% 0,
+    33% 34%,
+    87% 34%,
+    77% 94%,
+    22% 94%,
+    13% 34%,
+    33% 34%
+  );
+}
+.dx-btn,
+.dx-mini,
+#deskGoals {
+  background: var(--card);
+  border-color: var(--line);
+  color: var(--ink);
+  border-radius: 13px;
+  font-weight: 600;
+  transition:
+    background-color 0.14s,
+    box-shadow 0.14s;
+}
+.dx-btn:hover,
+.dx-mini:hover {
+  filter: none;
+  text-decoration: none;
+  box-shadow: 0 2px 0 var(--rule);
+}
+.dx-btn.strong,
+.dx-btn.active,
+.dx-hero .strong {
+  background: var(--tape);
+  border-color: color-mix(in srgb, var(--accent) 48%, var(--paper));
+  color: var(--ink);
+  font-weight: 700;
+}
+.dx-btn.ok,
+.dx-mini.dx-done {
+  color: var(--leaf);
+  background: var(--tea);
+  border-color: color-mix(in srgb, var(--leaf) 32%, transparent);
+}
+.dx-btn.mode,
+.dx-btn[data-act='start'],
+.dx-btn[data-act='store'] {
+  color: var(--pencil);
+}
+.dx-check input {
+  accent-color: var(--accent-deep);
+}
+.dx-layout {
+  gap: 22px;
+}
+.dx-stack {
+  gap: 19px;
+}
+.dx-panel,
+.dx-hero,
+.dx-dialog,
+#paperPick > section {
+  position: relative;
+  background: var(--card);
+  box-shadow: var(--bookshadow);
+  border: 1px solid var(--line);
+  border-radius: 12px 18px 15px 11px;
+  color: var(--ink);
+}
+.dx-hero {
+  padding: 22px 26px 22px 36px;
+  isolation: isolate;
+  background: linear-gradient(90deg, transparent 23px, var(--blush) 23px 25px, transparent 25px), var(--card);
+  border-radius: 9px 22px 16px 8px;
+}
+.dx-hero::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  top: 14px;
+  bottom: 14px;
+  width: 15px;
+  background: radial-gradient(
+      ellipse 9px 5px at center center,
+      var(--ink-soft) 0 58%,
+      var(--rule) 62% 76%,
+      transparent 80%
+    )
+    0 0/100% 26px repeat-y;
+}
+.dx-hero::after,
+.dx-panel.capacity::before,
+.dx-panel.dx-self::before {
+  content: '';
+  position: absolute;
+  top: -8px;
+  left: 39%;
+  transform: rotate(-3deg);
+  width: 76px;
+  height: 17px;
+  opacity: 0.85;
+  background: repeating-linear-gradient(45deg, #ffffff35 0 4px, transparent 4px 8px), var(--tape);
+  clip-path: polygon(0 0, 100% 0, 97% 25%, 100% 50%, 97% 75%, 100% 100%, 0 100%, 3% 75%, 0 50%, 3% 25%);
+}
+.dx-panel.capacity {
+  background: var(--tea);
+  border-color: color-mix(in srgb, var(--leaf) 25%, transparent);
+}
+.dx-panel.capacity::before {
+  background:
+    repeating-linear-gradient(90deg, #ffffff40 0 3px, transparent 3px 6px),
+    color-mix(in srgb, var(--leaf) 38%, var(--card));
+  transform: rotate(4deg);
+}
+.dx-panel.dx-self {
+  background: var(--blush);
+}
+.dx-panel.dx-self::before {
+  background:
+    repeating-linear-gradient(45deg, #ffffff40 0 4px, transparent 4px 7px),
+    color-mix(in srgb, #d9909d 50%, var(--card));
+}
+.dx-hero .dx-kicker {
+  color: var(--pen);
+  letter-spacing: 0;
+  font-size: 14px;
+}
+.dx-kicker span {
+  display: inline-block;
+  padding: 1px 10px;
+  color: var(--pencil);
+  border: 1.5px solid currentColor;
+  border-radius: 49% 52% 46% 55%;
+  transform: rotate(-6deg);
+  margin-right: 7px;
+}
+.paper-illust {
+  pointer-events: none;
+  position: absolute;
+  right: 4%;
+  top: 8px;
+  width: min(26%, 145px);
+  transform: rotate(4deg);
+  z-index: -1;
+}
+.paper-illust svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.dx-hero h2,
+.dx-panel h3,
+.dx-dialog h3,
+#paperPick h3,
+.pocket-empty,
+.dx-hero .dx-btn.focus,
+.dx-title strong,
+.dx-stats b {
+  font-family: var(--hand);
+  font-weight: 600;
+  line-height: 1.32;
+  letter-spacing: 0;
+  white-space: normal;
+}
+.dx-hero h2 {
+  font-size: clamp(23px, calc(2rem * var(--hand-size)), 42px);
+  color: var(--pencil);
+  margin: 11px 0 14px;
+  max-width: 70%;
+  display: inline-block;
+  background: linear-gradient(
+    transparent 69%,
+    color-mix(in srgb, var(--accent) 19%, transparent) 69% 91%,
+    transparent 91%
+  );
+}
+.dx-hero .dx-btn.focus {
+  white-space: pre-wrap;
+  line-height: 1.5;
+  font-size: clamp(17px, calc(1.36rem * var(--hand-size)), 31px);
+  padding: 7px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  color: var(--ink);
+  box-shadow: none;
+}
+.dx-hero .dx-btn.focus:first-of-type,
+.dx-hero > .dx-tip {
+  padding-right: 23%;
+}
+.dx-hero .dx-tip,
+.dx-tip,
+.dx-line small,
+.dx-title small {
+  color: var(--pen);
+}
+.dx-hero .dx-tip {
+  font-family: var(--hand);
+  font-size: clamp(17px, calc(1.29rem * var(--hand-size)), 30px);
+  margin: 8px 0 18px;
+}
+#desk[data-today='no'] .paper-illust {
+  opacity: 0.65;
+  filter: sepia(0.26);
+}
+#desk[data-today='no'] .dx-kicker span {
+  border: 0;
+  border-radius: 6px;
+  background: var(--paper-deep);
+  transform: none;
+  color: var(--ink-soft);
+}
+#desk[data-today='no'] .dx-hero::after {
+  display: none;
+}
+.dx-panel h3,
+.dx-dialog h3,
+#paperPick h3,
+.pocket-empty,
+.dx-stats b {
+  font-size: clamp(19px, calc(1.5rem * var(--hand-size)), 34px);
+}
+.dx-panel h3 {
+  color: var(--pencil);
+}
+.dx-panel.capacity:not(.warn) h3 {
+  color: var(--leaf);
+}
+.dx-panel.warn h3,
+.dx-warn {
+  color: color-mix(in srgb, var(--danger) 74%, var(--ink));
+}
+.dx-title strong {
+  font-size: clamp(17px, calc(1.28rem * var(--hand-size)), 29px);
+}
+.dx-panel .dx-row,
+.dx-panel .dx-line,
+#deskMain details,
+#deskBody details {
+  border-color: var(--line);
+}
+.dx-row.is-picked {
+  box-shadow: none;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  border-radius: 10px;
+  padding: 10px;
+}
+.dx-meter {
+  height: 9px;
+  background: color-mix(in srgb, var(--leaf) 18%, var(--card));
+  border-radius: 20px 9px 14px 6px;
+}
+.dx-meter i {
+  background: var(--leaf);
+}
+.dx-meter i + i {
+  background: var(--accent);
+}
+.dx-panel.capacity .dx-line {
+  border-color: color-mix(in srgb, var(--leaf) 22%, transparent);
+  border-bottom-style: dashed;
+}
+.dx-self .dx-btn {
+  margin: 4px 5px 0 0;
+}
+#deskModal,
+#paperPick {
+  background: rgba(52, 35, 22, 0.36);
+  backdrop-filter: blur(3px);
+}
+.dx-dialog {
+  padding: 0 22px 24px;
+  border-radius: 21px;
+  box-shadow: var(--shadow);
+}
+.dx-dialog > header {
+  background: var(--card);
+  color: var(--pencil);
+  border-bottom-style: dashed;
+}
+:is(#desk, #deskModal) :is(input:not([type='checkbox']), textarea, select),
+#deskKindInput {
+  border-radius: 12px;
+}
+.pocket-row {
+  padding: 20px 0 16px;
+  border-bottom: 1px dashed var(--rule);
+  overflow-wrap: anywhere;
+}
+.pocket-row strong {
+  display: block;
+  font-family: var(--hand);
+  font-weight: 600;
+  font-size: clamp(18px, calc(1.4rem * var(--hand-size)), 32px);
+}
+.pocket-row small {
+  display: block;
+  margin: 4px 0 10px;
+  color: var(--pen);
+}
+.pocket-row p {
+  white-space: pre-wrap;
+}
+.pocket-row .dx-actions {
+  margin-top: 12px;
+}
+.pocket-empty {
+  padding: 42px 0;
+  text-align: center;
+  color: var(--pen);
+}
+.ctl .pocket-store {
+  width: auto;
+  min-height: 32px;
+  padding: 2px 6px;
+  color: var(--pencil);
+  font-size: 0.8rem;
+  background: var(--card);
+  border: 1px dashed var(--rule);
+}
+.task .ctl .del {
+  color: color-mix(in srgb, var(--danger) 70%, var(--ink));
+}
+#paperPick {
+  position: fixed;
+  inset: 0;
+  z-index: 250;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  overscroll-behavior: contain;
+}
+#paperPick > section {
+  width: min(366px, 100%);
+  padding: 16px 19px 18px;
+  max-height: 92dvh;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 22px;
+}
+#paperPick header,
+.pp-head,
+#paperPick footer,
+.pp-time {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+}
+#paperPick header {
+  border-bottom: 1px dashed var(--line);
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+  color: var(--pencil);
+}
+#paperPick h3 {
+  overflow-wrap: anywhere;
+}
+#paperPick button {
+  font: inherit;
+  border-radius: 14px;
+  min-height: 42px;
+  min-width: 0;
+  color: var(--ink);
+  padding: 4px 6px;
+}
+#paperPick header button,
+.pp-head button:first-child,
+.pp-head button:last-child {
+  min-width: 40px;
+  background: var(--paper);
+}
+.pp-head button:first-child,
+.pp-head button:last-child {
+  font-size: 24px !important;
+}
+#paperPick .pp-head button:nth-child(2) {
+  font-size: 18px;
+  font-weight: 700;
+}
+.pp-days,
+.pp-months,
+.pp-min {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px 2px;
+  text-align: center;
+  margin: 16px 0 4px;
+}
+.pp-days span {
+  color: var(--pen);
+  font-size: 13px;
+  padding: 0 0 6px;
+}
+#paperPick .pp-days > :nth-child(7n + 1) {
+  color: color-mix(in srgb, var(--danger) 75%, var(--ink));
+}
+#paperPick .pp-days > :nth-child(7n) {
+  color: color-mix(in srgb, var(--blue) 65%, var(--ink));
+}
+#paperPick .pp-days [aria-current] {
+  outline: 1.8px dashed var(--accent);
+  outline-offset: -3px;
+  border-radius: 51% 49% 54% 46%;
+}
+#paperPick button:hover {
+  background: var(--paper);
+}
+#paperPick button.picked {
+  background: var(--tape);
+  color: var(--ink);
+  font-weight: 750;
+}
+#paperPick button:disabled {
+  opacity: 0.36;
+  cursor: default;
+}
+#paperPick footer {
+  border-top: 1px dashed var(--line);
+  margin-top: 12px;
+  padding-top: 11px;
+}
+#paperPick footer button {
+  flex: 1;
+  border: 1px solid var(--line);
+}
+.pp-months,
+.pp-min {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+.pp-options {
+  display: grid;
+  gap: 5px;
+  overflow: auto;
+  max-height: 60dvh;
+  overscroll-behavior: contain;
+}
+#paperPick .pp-options button {
+  padding: 11px 35px 11px 13px;
+  text-align: left;
+  position: relative;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.pp-options .picked::after {
+  content: '✓';
+  position: absolute;
+  right: 12px;
+  color: var(--pencil);
+}
+.pp-time {
+  justify-content: center;
+  padding-top: 8px;
+}
+.pp-time input {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  padding: 10px 3px;
+  width: 58px;
+  font-size: 21px;
+  text-align: center;
+  margin-right: 5px;
+  -moz-appearance: textfield;
+}
+.pp-time input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.picking {
+  overflow: hidden;
+}
+body.paper-ready :is(input[type='date'], input[type='time'], select) {
+  cursor: pointer;
+  accent-color: var(--accent);
+  min-width: 0;
+}
+body.paper-ready select:not([multiple]):not([size]) {
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--pen) 51%),
+    linear-gradient(135deg, var(--pen) 51%, transparent 50%) !important;
+  background-position:
+    calc(100% - 16px) center,
+    calc(100% - 11px) center !important;
+  background-repeat: no-repeat !important;
+  background-size: 5px 5px !important;
+  padding-right: 30px !important;
+}
+body.paper-ready :is(input[type='date'], input[type='time'])::-webkit-calendar-picker-indicator {
+  display: none;
+}
+body.paper-ready :is(input[type='date'], input[type='time']):not(#datePick) {
+  appearance: none;
+  background-image: radial-gradient(ellipse, var(--accent) 42%, transparent 50%) !important;
+  background-repeat: no-repeat !important;
+  background-position: calc(100% - 10px) center !important;
+  background-size: 9px 9px !important;
+  padding-right: 24px !important;
+}
+@media (min-width: 850px) {
+  .dx-layout aside {
+    padding: 10px 6px 14px;
+    margin: -10px -6px 0;
+  }
+}
+@media (max-width: 1000px) {
+  .task.task-simple {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .task.task-simple .task-right {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+  .dx-layout {
+    gap: 14px;
+  }
+  #deskBar > .dx-actions {
+    margin-inline: auto;
+  }
+}
+@media (max-width: 620px) {
+  #desk {
+    padding-inline: 12px;
+  }
+  #deskBar {
+    gap: 6px;
+    margin-bottom: 18px;
+  }
+  .dx-nav {
+    scrollbar-width: none;
+  }
+  #deskBar > .dx-actions {
+    gap: 4px;
+  }
+  #deskBar > .dx-actions .dx-btn {
+    font-size: 12px;
+    padding: 6px 7px;
+    min-height: 36px;
+  }
+  .dx-panel {
+    padding: 16px;
+  }
+  .dx-hero {
+    padding: 18px 15px 18px 28px;
+    background:
+      linear-gradient(90deg, transparent 16px, var(--blush) 16px 18px, transparent 18px), var(--card);
+  }
+  .dx-hero::after {
+    width: 54px;
+    height: 14px;
+    left: 36%;
+  }
+  .dx-hero .dx-btn.focus:first-of-type {
+    padding-right: 0;
+  }
+  .dx-hero h2 {
+    font-size: clamp(20px, calc(1.46rem * var(--hand-size)), 31px);
+    max-width: 75%;
+  }
+  .dx-hero .dx-kicker {
+    font-size: 12px;
+  }
+  .paper-illust {
+    width: 24%;
+    right: 3%;
+    top: 11px;
+  }
+  .dx-hero .dx-actions {
+    gap: 5px;
+  }
+  .dx-hero .dx-actions button {
+    padding: 7px 10px;
+    font-size: 13px;
+  }
+  .dx-dialog {
+    padding-inline: 15px;
+  }
+  .dx-row .dx-actions {
+    gap: 4px;
+  }
+  .dx-title {
+    flex: 1 1 120px;
+  }
+  .dx-row .dx-btn {
+    padding: 7px 9px;
+  }
+  .dx-title small {
+    font-size: 12px;
+  }
+  #paperPick > section {
+    padding: 12px;
+  }
+  .task.task-simple .task-left {
+    flex-wrap: wrap;
+  }
+  #paperPick button {
+    min-height: 40px;
+  }
+  .pp-time {
+    gap: 4px;
+  }
+}
+/* Compact index tabs, shared actions on the three bookmarked entries. */
+#deskBar .dx-nav {
+  flex: 1 1 445px;
+  justify-content: flex-start;
+  gap: 3px;
+}
+.dx-hero h2 {
+  margin-bottom: 22px;
+}
+.dx-hero .dx-row {
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0;
+}
+.dx-hero .dx-row .dx-actions {
+  margin-top: 0;
+}
+.dx-hero .dx-row.is-picked {
+  padding-inline: 7px;
+}
+.dx-hero .dx-num {
+  font-family: inherit;
+  display: inline-grid;
+  place-items: center;
+  vertical-align: 2px;
+  width: 24px;
+  height: 24px;
+  line-height: 1;
+  font-size: 16px;
+  transform: rotate(-6deg);
+  background: var(--blush);
+  border: 1px solid var(--line);
+  color: var(--pencil);
+  border-radius: 48% 51% 46% 53%;
+  margin-inline-end: 8px;
+}
+.dx-hero .dx-title small {
+  padding-left: 32px;
+  margin-top: 2px;
+}
+.dx-hero small.over {
+  color: color-mix(in srgb, var(--danger) 60%, var(--ink));
+}
+.dx-hero .dx-btn[data-act='done'],
+.dx-hero .dx-btn[data-act='start'] {
+  padding-inline: 11px;
+}
+.dx-hero .dx-actions {
+  gap: 6px;
+}
+.dx-hero > .dx-actions > .dx-btn {
+  padding-inline: 10px;
+}
+#paperPick .pp-head button:is(:first-child, :last-child),
+#paperPick header button {
+  min-width: 42px;
+}
+.dx-nav .dx-btn[data-act='more'] {
+  color: var(--pencil);
+}
+@media (max-width: 1050px) {
+  #deskBar .dx-nav {
+    flex-basis: 100%;
+    justify-content: center;
+  }
+  #deskBar > .dx-actions {
+    margin-inline: auto;
+  }
+}
+@media (max-width: 640px) {
+  #deskBar .dx-nav .dx-btn {
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+  #deskBar .dx-nav [data-val='find'],
+  #deskBar .dx-nav [data-val='review'] {
+    display: none;
+  }
+  .dx-hero h2 {
+    margin-bottom: 14px;
+  }
+  .dx-hero .dx-num {
+    width: 20px;
+    height: 20px;
+    font-size: 14px;
+    vertical-align: 1px;
+    margin-right: 5px;
+  }
+  .dx-hero .dx-title small {
+    padding-left: 0;
+  }
+  .dx-hero .dx-row {
+    padding: 9px 0;
+  }
+  .dx-hero .dx-row .dx-btn {
+    padding: 7px 8px;
+    font-size: 13px;
+  }
+  .dx-hero .dx-title strong {
+    font-size: clamp(16px, calc(1.12rem * var(--hand-size)), 27px);
+  }
+  .dx-hero > .dx-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .dx-hero > .dx-actions > .dx-btn {
+    padding: 7px 6px;
+  }
+}
+@media (max-width: 380px) {
+  #deskBar .dx-nav [data-val='projects'] {
+    display: none;
+  }
+}

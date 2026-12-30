@@ -1697,7 +1697,7 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
-<link rel="stylesheet" href="./diary-desk.css?v=20261230.1">
+<link rel="stylesheet" href="./diary-desk.css?v=20261230.2">
 </head>
 
 <body>
@@ -1744,7 +1744,7 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
       <div class="date-chip">
         <div class="ymd" id="ymdText">—</div>
         <div id="wxChip" class="hidden"></div>
-        <input type="date" id="datePick">
+        <input type="date" id="datePick" aria-label="일지 날짜">
       </div>
       <div class="dn-side dn-right">
         <button class="date-arrow" id="nextDay">▶</button>
@@ -1867,6 +1867,7 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
         </div>
       </div>
       <div class="sd-foot">
+        <button class="mini-btn" id="schedCheck">Google 일정 확인</button>
         <button class="mini-btn" id="schedRefresh" title="지금 시각으로 다시 그리고 그 자리로 옮기기">🕘 Now</button>
         <button class="mini-btn" id="schedClose">✕ 닫기</button>
       </div>
@@ -2150,6 +2151,7 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
       <div class="set-sec">
         <div class="set-grp">📝 기록</div>
         <button class="btn-line" id="setPinBtn">일기 비밀번호</button>
+        <button class="btn-line" id="linkCheck">연결된 Google 일정 확인</button>
         <button class="btn-line" id="setCalBtn">캘린더 등록 대상</button>
         <button class="btn-line" id="setLeaveBtn">장기 휴가·휴직 모드 : <b id="leaveModeState">끔</b></button>
         <button class="btn-line" id="setPrivPrintBtn">인쇄·보고에 개인 용무 포함 : <b id="privPrintState">끔</b></button>
@@ -2157,6 +2159,8 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
 
       <div class="set-sec">
         <div class="set-grp">🕘 되돌리기</div>
+        <button class="btn-line" id="openPocket">업무 보관함</button>
+        <button class="btn-line" id="openTrash">휴지통 · 30일</button>
         <button class="btn-line" id="undoBtn">이 날짜 되돌리기</button>
         <button class="btn-line" id="goalRestoreBtn">목표 되살리기</button>
       </div>
@@ -2383,7 +2387,7 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
 <div id="toast"></div>
 <input type="file" id="fileInput" class="hidden">
 
-<script src="./diary-core.js?v=20261230.1"></script>
+<script src="./diary-core.js?v=20261230.2"></script>
 <div id="deskModal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="deskTitle"><div class="dx-dialog"><header><h3 id="deskTitle"></h3><button id="deskClose" class="dx-btn">닫기</button></header><div id="deskBody"></div></div></div>
 <script>
 /* ═══════════════ ① Firebase 설정 — 본인 프로젝트 값으로 교체 ═══════════════ */
@@ -2705,7 +2709,7 @@ function reconcileSchedulePending(events){
   }
 }
 function schedulePendingRechecks(){
-  /* 단방향 연동: Google Calendar를 다시 읽어 확인하지 않는다. */
+  /* 연결 확인은 DiaryLinks에서 관리한다. */
   gcalPendingRecheckTimers.forEach(clearTimeout);
   gcalPendingRecheckTimers = [];
 }
@@ -3067,9 +3071,11 @@ auth.onAuthStateChanged(async u => {
     ].map(settle));
     await Promise.all([loadInbox(), loadPriv()].map(settle));
     await loadDay(curDate);
+    window.Pocket?.sweep();
     restoreRest();                    /* 켜 둔 채 앱이 꺼졌다면 이어서 잰다 */
     sweepLocalVers();                 /* 기기에 묵은 판본이 남아 있으면 치운다 */
   }else{
+    window.DiaryLinks?.reset();window.Pocket?.reset();window.PaperPick?.close();
     inboxReady=privReady=false;
     pendingSettings.clear();clearTimeout(settingRetry);updateSettingNotice();window.Desk?.reset();
     $('appView').classList.add('hidden');
@@ -3086,6 +3092,7 @@ $('logoutBtn').onclick = async () => { $('settingsMenu').classList.add('hidden')
 let dayLoadSeq = 0, dayReady = false;
 let dayOwner = null;   /* 지금 메모리에 올라온 day 가 어느 날짜의 것인지 — 저장은 항상 이 날짜로 */
 async function loadDay(dateStr, opts={}){
+  if(window.Pocket?.busy){toast("저장을 마친 뒤 이동해 주세요.");return}
   window.Desk?.changeDay();
   cancelAllCompletionHolds();              /* 3초 미확정 완료는 날짜 이동 시 저장하지 않는다 */
   const seq = ++dayLoadSeq;                       /* 빠르게 여러 번 눌러도 마지막 것만 반영 */
@@ -3161,6 +3168,7 @@ async function loadDay(dateStr, opts={}){
   renderDate(); renderSheet();
   window.Desk?.activate();
   attachDayListener(dateStr);
+  window.DiaryLinks?.check();
   offerDraft(dateStr, v);                         /* 못 보낸 초안이 남아 있으면 되살릴지 묻는다 */
 }
 /* 서버에서 받아 온 것보다 이 기기의 초안이 새로우면 되살릴지 묻는다.
@@ -3488,7 +3496,8 @@ async function saveNow(){
   }
 }
 async function flushSave(){
-  flushCalendarSyncs();                  /* 예약해 둔 구글 쓰기도 함께 (기다리지 않고 시작) */
+  await flushCalendarSyncs();
+  await window.DiaryLinks?.settle();
   /* 독립 저장 대상을 추가하면 반드시 이 공통 flush에도 포함한다.
      날짜 이동·검색·내보내기·백업·로그아웃 전에 미저장 내용이 빠지지 않게 한다. */
   clearTimeout(saveTimer);  await saveNowConfirmed();
@@ -3704,11 +3713,7 @@ function renderCats(){
       const inp = box && box.querySelector(`.task[data-tid="${tid}"] .task-text`);
       if(inp){ inp.scrollIntoView({behavior:'smooth', block:'center'}); inp.focus(); }
     };
-    if(del) del.onclick  = async () => {
-      if(cat.tasks.length && !(await askConfirm(`'${cat.name||'카테고리'}'와 하위 업무를 모두 삭제할까요?`,
-        {title:'🗑 카테고리 삭제', ok:'삭제', danger:true}))) return;
-      day.cats.splice(ci,1); markDirty(); renderCats();
-    };
+    if(del) del.onclick=()=>Pocket.move(cat.tasks,'trash',cat);
     const list = el.querySelector('.task-list');
     const order = taskOrder(cat.tasks);
     order.forEach(({t,ti})=> list.appendChild(taskRow(t, {arr:cat.tasks, idx:ti, save:markDirty, rerender:renderCats, cat})));
@@ -3833,14 +3838,14 @@ function moveArr(arr,i,dir,save,rerender){ const j=i+dir; if(j<0||j>=arr.length)
 /* ── 공용 업무 행: ctx = {arr, idx, save, rerender, cat|null, inbox?} ── */
 /* 지금 입력대로면 언제 일정이 되는지 한 줄로 알려 준다 */
 function calWhenHint(t){
-  const base = t.due || curDate;
+  const base = taskRunDate(t);
   const d = new Date(base+'T12:00:00');
   const day = `${d.getMonth()+1}/${d.getDate()}(${DOW[d.getDay()]})`;
   const today = todayStr();
   const when = base < today ? '지난' : base > today ? '앞으로' : '오늘';
   if(!t.due && !t.time) return '날짜나 시간을 넣으면 캘린더에 올릴 수 있어요';
   if(!t.time)           return `${day} 하루 종일`;
-  if(!t.due)            return `오늘 ${timeRange(t)}`;
+  if(!t.due&&base===today) return `오늘 ${timeRange(t)}`;
   return `${when} ${day} ${timeRange(t)}`;
 }
 /* 캘린더에 보낸 내용과 지금 내용이 같은지 — 다르면 '캘린더 수정'이 나타난다 */
@@ -3849,7 +3854,7 @@ function calSig(t){
 }
 /* 지금 어떤 버튼을 보여줄지 — 규칙을 한 곳에 모았다 */
 function calBtnState(t){
-  if(!t.due && !t.time) return 'none';            /* 날짜도 시간도 없으면 버튼 자체를 숨긴다 */
+  if(!t.gcalId&&!t.due && !t.time) return 'none';            /* 날짜도 시간도 없으면 버튼 자체를 숨긴다 */
   if(!t.gcalId)         return 'new';             /* 아직 안 올렸으면 등록 */
   if(t.gcalSig !== calSig(t)) return 'edit';      /* 올린 뒤 날짜·시간이 바뀌었으면 수정 */
   return 'done';                                   /* 최신 상태 — 누를 것 없음 */
@@ -3961,7 +3966,8 @@ function taskRow(t, ctx){
       ${delayBtnHTML(t)}
       <div class="ctl">
         ${(ctx.inbox && prioMode)? (t.offPrio? '<button class="on-prio" title="우선순위로 올리기">↑</button>' : '<span class="ctl-gap"></span>') : ''}
-        <button class="del" title="삭제">✕</button>
+        <button class="pocket-store" title="보관함에 넣기" aria-label="보관함에 넣기">보관</button>
+        <button class="del" title="휴지통으로" aria-label="휴지통으로">✕</button>
       </div>
     </div>`;
   bindDelayBtn(row, t, ctx);
@@ -4036,30 +4042,8 @@ function taskRow(t, ctx){
     renderCats(); renderInbox(); renderPriv();
     toast('우선순위로 올렸어요');
   };
-  row.querySelector('.ctl .del').onclick = async () => {
-    const msg = t.gcalId
-      ? '이 업무를 삭제할까요?\n캘린더에 등록된 일정도 먼저 삭제한 뒤 업무를 지웁니다.'
-      : '이 업무를 삭제할까요?';
-    if(t.text && !(await askConfirm(msg, {title:'🗑 업무 삭제', ok:'삭제', danger:true}))) return;
-    cancelCompletionHold(t);
-    const hadCalendarEvent = !!t.gcalId;
-    if(hadCalendarEvent){
-      calendarUx('start', '삭제');
-      const ok = await deleteTaskEvent(t, true, false);
-      if(!ok){ calendarUx('fail', '삭제'); return; }
-    }
-    clearSchedulePending(t);
-    cancelCalendarSync(t.gcalId);
-    let i = ctx.arr.indexOf(t);
-    if(i < 0 && t.id) i = ctx.arr.findIndex(x => x && x.id === t.id);
-    if(i < 0) i = ctx.idx;
-    ctx.arr.splice(i, 1);
-    pruneEmptyDoneCat(ctx.cat);            /* 마지막 하나를 지웠으면 '(완료)' 칸도 함께 치운다 */
-    ctx.save(); renderAll();
-    refreshScheduleDrawer();
-    if(hadCalendarEvent) calendarUx('done', '삭제');
-  };
-
+  row.querySelector('.ctl .del').onclick=()=>Pocket.move([t],'trash');
+  row.querySelector('.pocket-store').onclick=()=>Pocket.move([t],'saved');
   if(t.open){
     const panel = document.createElement('div');
     panel.className = 'attach-panel';
@@ -4165,6 +4149,7 @@ function taskRow(t, ctx){
 
     const dueIn = panel.querySelector('.ap-due');
     if(dueIn) dueIn.addEventListener('change', e => {
+      if(!e.target.value&&t.gcalId&&!t.time){e.target.value=t.due;toast('연결된 종일 일정은 먼저 연결을 해제해 주세요');return}
       t.due = e.target.value || '';
       /* 시간이 이미 있으면 실행일도 새 날짜를 따라간다 — 보관함·개인용무함도 마찬가지다 */
       if(t.time) t.timeDay = t.due || (ctx.inbox ? todayStr() : curDate);
@@ -4173,6 +4158,7 @@ function taskRow(t, ctx){
     });
     const dclr = panel.querySelector('.ap-dclr');
     if(dclr) dclr.onclick = () => {
+      if(t.gcalId&&!t.time){toast('연결된 종일 일정은 실행일을 바꾸거나 연결 해제해 주세요');return}
       t.due = '';
       if(t.time) t.timeDay = ctx.inbox ? todayStr() : curDate;
       ctx.save(); refreshTaskMeta(row, t, ctx);
@@ -4194,6 +4180,7 @@ function taskRow(t, ctx){
     qn.addEventListener('change', () => { if(t.gcalId) syncTaskToCalendar(t, ctx.cat); });
     panel.querySelector('.ap-time').addEventListener('change', e => {
       const nextTime = e.target.value || '';
+      if(!nextTime&&t.gcalId&&t.time){e.target.value=t.time;panel.querySelector('.ap-tclr').click();return}
       t.time = nextTime;
       /* 실행일(timeDay)은 '이 일을 실제로 하는 날'이다.
          날짜를 골랐으면 그 날, 안 골랐으면 — 보관함·개인용무함은 오늘, 날짜별 일지는 보고 있는 날.
@@ -4213,6 +4200,7 @@ function taskRow(t, ctx){
       t.alarm = +e.target.value; ctx.save(); syncTaskToCalendar(t, ctx.cat); });
     const tclr = panel.querySelector('.ap-tclr');
     if(tclr) tclr.onclick = async () => {
+      if(DiaryLinks.has(t))return toast('Google 일정 반영이 끝난 후 다시 시도해 주세요');
       if(t.gcalId && !(await askConfirm('이 업무는 캘린더에 등록돼 있어요.\n시간을 지우면 캘린더 일정도 함께 삭제됩니다.\n진행할까요?', {title:'⏰ 실행 시간 지우기', ok:'지우기', danger:true}))) return;
       const hadCalendarEvent = !!t.gcalId;
       if(hadCalendarEvent){
@@ -4223,13 +4211,23 @@ function taskRow(t, ctx){
       clearSchedulePending(t);
       t.time='';
       t.timeDay='';
-      ctx.save(); refreshTaskMeta(row, t, ctx);
+      ctx.save();ctx.rerender();Desk.refreshCalendar();
       refreshScheduleDrawer();
       if(hadCalendarEvent) calendarUx('done', '삭제');
       else toast('✓ Diary에서 실행 시간을 지웠어요');
     };
     panel.querySelector('.ap-img').onclick = () => pickFile('image/*', f => addImage(f, t.files, ()=>{ ctx.save(); renderAll(); }));
     panel.querySelector('.ap-aud').onclick = () => pickFile('audio/*,.m4a', f => addAudio(f, t.files, ()=>{ ctx.save(); renderAll(); }, panel.querySelector('.file-grid')));
+    if(t.gcalId){
+      const unlink=document.createElement('button');
+      unlink.className='mini-btn';unlink.textContent='연결 해제';
+      unlink.onclick=async()=>{
+        if(!await askConfirm('Google 일정은 그대로 두고 Diary의 실행일과 시간을 비울까요?',{title:'연결 해제',ok:'해제'}))return;
+        if(!taskStillLive(t)||DiaryLinks.has(t))return toast('캘린더 처리 후 다시 시도해 주세요');
+        DiaryLinks.detach(t);ctx.save();ctx.rerender();refreshScheduleDrawer();Desk.refreshCalendar();
+      };
+      panel.querySelector('.ap-schedule-result-tools').appendChild(unlink);
+    }
     const calBtn = panel.querySelector('.ap-cal');
     if(calBtn) calBtn.onclick = () => openCalendar(t, ctx.cat, ctx.rerender);
     renderFiles(panel.querySelector('.file-grid'), t.files, ctx);
@@ -4303,6 +4301,7 @@ function carryFromWorkDay(prev, stats){
       const nt = normTask(t);
       const runDate = (nt.due || nt.timeDay || '').trim();
       const keepSchedule = !!(nt.time || nt.gcalId) && !!runDate && runDate >= curDate;
+      if(!keepSchedule&&(nt.gcalId||nt.plus?.calAttempt))DiaryLinks.detach(nt,false);
       target.tasks.push({...nt, id:uid8(), origin:(t.origin || t.id),
         time: keepSchedule ? nt.time : '',
         timeDay: keepSchedule ? (nt.timeDay || runDate) : '',
@@ -4356,6 +4355,7 @@ $('carryBtn').onclick = async () => {
     }
   }
 
+  await window.Pocket?.omit(sources);
   if(window.Desk&&!(await Desk.planCarry(sources)))return;
   if(!dayReady||curDate!==dest||dayOwner!==dest||USER?.uid!==uid)return;
   const stats = {moved:0, skipped:0, carriedNotes:0};
@@ -7255,7 +7255,8 @@ function audioExt(f){
 /* 날짜에 묶이지 않는 사용자 기록도 월별 ZIP 안에 공통 백업으로 한 번 넣는다.
    인증/설정/Calendar 비밀값은 의도적으로 제외한다. */
 const BK_GLOBAL_COLLECTIONS = [
-  ['inbox',    '보관함'],
+  ['inbox',    '기타 업무함'],
+  ['taskDrawers/saved','업무 보관함'],
   ['priv',     '개인 용무함'],
   ['goals',    '목표'],
   ['bank',     '장기메모'],
@@ -7611,6 +7612,7 @@ const BOX_DEFS = {
 };
 
 async function completeBoxTask(kind, t, idx, completionMeta=null){
+  if(window.DiaryLinks?.has(t)&&!t.gcalId){toast('등록이 끝난 후 완료해 주세요');return false}
   const B = BOX_DEFS[kind];
   if(!B || !t) return false;
   cancelCompletionHold(t);
@@ -7684,7 +7686,8 @@ function catMoveOptions(curCid, ctx){
 async function moveTaskTo(t, ctx, dest){
   if(!dest){ toast('옮길 곳을 골라 주세요'); return; }
   cancelCompletionHold(t);
-  const moved = {...normTask(t), id:uid8(), from:''};
+  if(window.DiaryLinks?.has(t))return toast('캘린더 반영 후 옮겨 주세요');
+  const moved = {...normTask(t), id:uid8(), origin:t.origin||t.id, from:''};
   let where = '';
   if(dest === '__inbox'){ inbox.push(moved); markInbox(); where = '기타 업무함'; }
   else if(dest === '__priv'){ priv.push(moved); markPriv(); where = '개인 용무함'; }
@@ -7770,7 +7773,7 @@ function taskRunDate(t, cat){
   const boxed = (typeof inbox !== 'undefined' && (inbox||[]).includes(t))
              || (typeof priv  !== 'undefined' && (priv ||[]).includes(t))
              || t.from === 'inbox' || t.from === 'priv';
-  if(boxed && t.timeDay) return t.timeDay;
+  if((boxed||t.gcalId) && t.timeDay) return t.timeDay;
   return curDate;
 }
 function calCatLabel(t, cat){
@@ -7790,7 +7793,7 @@ function calBody(t, cat){
   const details = t.note || 'Daily Log에서 등록';
   /* 규칙 — 날짜를 넣었으면 그 날짜에, 안 넣었으면 보고 있는 날에.
      예전에는 시간이 있으면 날짜를 무시하고 늘 '오늘'로 만들어 버렸다. */
-  const base = t.due || curDate;
+  const base = taskRunDate(t,cat);
   let body;
   if(t.time){
     const [hh, mm] = t.time.split(':').map(Number);
@@ -7817,39 +7820,8 @@ function calBody(t, cat){
   }
   return body;
 }
-async function openCalendar(t, cat, ctxRerender){
-  if(!t.text.trim()){ toast('업무 내용을 먼저 적어 주세요'); return; }
-  const isUpdate = !!t.gcalId;
-  const pendingMarked = markSchedulePending(t, cat);
-  try{
-    calendarUx('start', isUpdate ? '수정' : '등록');
-    const key = t.gcalCalendar || calendarKeyFromTarget();
-    const path = isUpdate
-      ? `/api/events/${encodeURIComponent(t.gcalId)}?calendar=${key}`
-      : `/api/events?calendar=${key}`;
-    const j = await calendarApiFetch(path, {
-      method: isUpdate ? 'PATCH' : 'POST',
-      body: JSON.stringify(calBody(t, cat))
-    });
-    /* 방금 쓴 결과를 서랍 캐시에 곧바로 반영한다.
-       예전에는 구글 '목록' GET 이 새 값을 줄 때까지 서랍이 옛 시간을 그대로 보여줬다. */
-    patchScheduleCache(j && j.event, t.gcalId);
-    t.gcalId = (j.event && j.event.id) || t.gcalId;
-    t.gcalCalendar = (j && j.calendar) || key;
-    t.gcalSig = calSig(t);                      /* 지금 내용으로 올렸다는 표식 */
-    markDirty();
-    if(pendingMarked) confirmScheduleWrite(t, cat);  /* 성공한 write는 서버 확인 전까지 절대 옛 시간으로 원복하지 않는다 */
-    const al = (t.alarm===undefined? 10 : t.alarm);
-    const alTxt = al<0? '알림 없음' : (al===0? '정시 알림' : (al>=60? (al/60)+'시간 전 알림' : al+'분 전 알림'));
-    calendarUx('done', isUpdate ? '수정' : '등록');
-    if(ctxRerender) ctxRerender();
-    refreshScheduleDrawer();
-    if(pendingMarked) schedulePendingRechecks();
-  }catch(e){
-    clearSchedulePending(t);
-    if(!$('schedDrawer').classList.contains('hidden')) renderSchedule(schedCache||[]);
-    calendarUx('fail', '반영');
-  }
+async function openCalendar(t,cat,ctxRerender){
+  return DiaryLinks.send(t,cat,ctxRerender,true);
 }
 /* 같은 업무인지 판별 — 계보(origin)가 이어지면 같은 업무 */
 const taskLine = t => t.origin || t.id;
@@ -7895,61 +7867,14 @@ async function clearCarriedCopies(t, cat, fromDate){
 }
 
 /* 캘린더에 등록된 일정을 지움 (업무 삭제·날짜 삭제 시) */
-async function deleteTaskEvent(t, quiet, refresh=true){
-  if(!t) return true;
-  clearSchedulePending(t);                    /* 삭제 중인 업무의 낙관적 블록도 즉시 폐기 */
-  const id = t.gcalId || '';
-  const taskId = t.id || '';
-  const key = t.gcalCalendar || 'all';
-  try{
-    /* DELETE는 멱등적(idempotent)이다. 이미 Google에서 사라진 일정도 '원하는 상태 달성'으로 본다. */
-    if(id){
-      await calendarApiFetch(`/api/events/${encodeURIComponent(id)}?calendar=${key}`, {method:'DELETE'});
-      markCalendarTombstone(id, key);
-    }
-
-    /* 새 방식으로 생성된 일정은 숨은 diaryTaskId 메타데이터를 이용해 중복 사본까지 정리한다. */
-    if(taskId){
-      try{ await calendarApiFetch(`/api/task-events/${encodeURIComponent(taskId)}?calendar=all`, {method:'DELETE'}); }
-      catch(e){ console.warn('task duplicate cleanup skipped', e); }
-    }
-
-    t.gcalId = '';
-    t.gcalCalendar = '';
-    t.gcalSig = '';
-    if(!quiet) toast('캘린더 일정도 함께 정리했어요');
-    if(refresh) refreshScheduleDrawer();
-    return true;
-  }catch(e){
-    console.warn('Calendar delete failed', e);
-    if(!quiet) toast('캘린더 일정 삭제 실패 — 업무는 그대로 두었어요');
-    return false;
-  }
+async function deleteTaskEvent(t,quiet,refresh=true){
+  const ok=await DiaryLinks.erase(t);
+  if(ok&&refresh)refreshScheduleDrawer();
+  if(!quiet)toast(ok?'일정을 삭제했어요':'일정 삭제를 확인할 수 없어요');
+  return ok;
 }
-
-/* 목록에서 시간·소요·알림·제목을 고치면 캘린더에도 조용히 반영 */
-async function syncTaskToCalendar(t, cat){
-  if(!t.gcalId) return false;
-  const pendingMarked = markSchedulePending(t, cat);
-  calendarUx('start', '수정');
-  try{
-    const key = t.gcalCalendar || 'all';
-    const j2 = await calendarApiFetch(`/api/events/${encodeURIComponent(t.gcalId)}?calendar=${key}`, {
-      method:'PATCH', body:JSON.stringify(calBody(t, cat))
-    });
-    patchScheduleCache(j2 && j2.event, t.gcalId);   /* 서랍에 즉시 반영 */
-    t.gcalSig = calSig(t); markDirty();      /* 수정한 내용으로 표식 갱신 */
-    if(pendingMarked) confirmScheduleWrite(t, cat);  /* PATCH 성공값을 read-your-write shadow로 유지 */
-    calendarUx('done', '수정');
-    refreshScheduleDrawer();
-    if(pendingMarked) schedulePendingRechecks();
-    return true;
-  }catch(e){
-    clearSchedulePending(t);
-    if(!$('schedDrawer').classList.contains('hidden')) renderSchedule(schedCache||[]);
-    calendarUx('fail', '수정');
-    return false;
-  }
+async function syncTaskToCalendar(t,cat){
+  return t.gcalId ? DiaryLinks.send(t,cat,null,false) : false;
 }
 
 /* ═══════════════ 기록 검색 ═══════════════ */
@@ -8049,7 +7974,7 @@ async function doSearch(q){
   }
   if(ibLines.length){
     const ib = document.createElement('div'); ib.className = 'day-card';
-    ib.innerHTML = `<div class="dc-date"><div class="d">📥</div><div class="w">보관함</div></div>
+    ib.innerHTML = `<div class="dc-date"><div class="d">📥</div><div class="w">기타 업무함</div></div>
       <div class="dc-body">${ibLines.slice(0,5).map((l,i)=>`<div class="sr-line hitline" data-i="${i}"><span class="sr-kind">${l.k}</span>${l.h}<span class="sr-go">↗</span></div>`).join('')}</div>`;
     ib.onclick = e => {
       const row = e.target.closest('.hitline');
@@ -9276,29 +9201,7 @@ $('setLeaveBtn').onclick = async () => {
   toast(`🏖 ${shortYmd(start)}~${shortYmd(end)} 장기 휴가·휴직 모드를 저장했어요`);
 };
 
-$('delTodayBtn').onclick = async () => {
-  const d = new Date(curDate+'T12:00:00');
-  const label = `${d.getFullYear()}.${d.getMonth()+1}.${d.getDate()}(${DOW[d.getDay()]})`;
-  if(!(await askConfirm(`${label} 내용을 전체 삭제하시겠습니까?\n업무·회의록·메모·첨부·일기가 모두 지워지며 복구할 수 없습니다.`,
-    {title:'🗑 이 날짜 전체 삭제', ok:'전체 삭제', danger:true}))) return;
-  const evTasks = day.cats.flatMap(c => c.tasks).filter(t => t.gcalId);
-  if(evTasks.length && !(await askConfirm(`이 날짜에 캘린더로 등록한 일정이 ${evTasks.length}건 있습니다.\n캘린더 일정도 함께 지울까요?`,
-    {title:'📅 캘린더 일정', ok:'함께 지우기', cancel:'캘린더는 남기기', danger:true}))){
-    evTasks.length = 0;                     // 캘린더는 건드리지 않음
-  }
-  clearTimeout(saveTimer); dirty = false;
-  try{
-    for(const t of evTasks){
-      const ok = await deleteTaskEvent(t, true, false);
-      if(!ok) throw new Error('calendar_delete_failed');
-    }
-    await dayRef(curDate).remove();
-    delete yearCache[+curDate.slice(0,4)];
-    day = emptyDay(); renderSheet();
-    $('settingsMenu').classList.add('hidden');
-    toast(`${label} 내용을 전체 삭제했어요`);
-  }catch(e){ toast('삭제 실패: 네트워크를 확인해 주세요'); }
-};
+$('delTodayBtn').onclick=()=>Pocket.move(day.cats.flatMap(c=>c.tasks),'trash',null,true);
 
 /* ═══════════════ 📖 오늘의 일기 (비밀번호 4자리) ═══════════════ */
 let pinHashCache;
@@ -10388,7 +10291,7 @@ function clearStaleTimes(arr){
     /* ★ '오늘이 아니면'이 아니라 '지났으면' 비운다.
          앞으로 잡아 둔 용무(치과 예약 같은)까지 지워 버리면 캘린더 연결이 끊기고
          구글에는 일정만 미아로 남는다. */
-    if(t.timeDay < today){
+    if(t.timeDay < today && !t.gcalId && !t.plus?.calAttempt && !t.plus?.unpacked){
       t.time = ''; t.timeDay = ''; t.gcalId = ''; t.gcalCalendar = ''; t.gcalSig = ''; n++;
     }
   });
@@ -10579,7 +10482,7 @@ function attachDayListener(dateStr){
   const stampRef = dayRef(dateStr).child('updatedAt');
   let busy = false;
   dayCb = async snap => {
-    if(curDate !== dateStr) return;                       // 이미 다른 날짜로 이동
+    if(window.Pocket?.busy||curDate !== dateStr) return;  // 이동 중에는 이전 이벤트 무시
     const ts = (snap.exists() ? +snap.val() : 0) || 0;
     if(ts === curTs || ts === lastSelfTs) return;         // 내가 쓴 것/이미 반영된 것
     if(busy) return;
@@ -10627,6 +10530,7 @@ $('saveState').onclick = async () => {
 function attachBoxListeners(){
   if(!inboxCb){
     inboxCb = snap => {
+      if(window.Pocket?.busy)return;
       inboxReady=true;
       if(inboxDirty || inboxWriteInFlight || isEditing() || boxHasCompletionHold('inbox')) return; // 작성·내 저장·완료확정 중이면 건너뜀
       const v = snap.exists()? snap.val() : [];
@@ -10682,6 +10586,7 @@ function attachBoxListeners(){
   }
   if(!privCb){
     privCb = snap => {
+      if(window.Pocket?.busy)return;
       privReady=true;
       if(privDirty || privWriteInFlight || isEditing() || boxHasCompletionHold('priv')) return;   // 작성·내 저장·완료확정 중이면 건너뜀
       const v = snap.exists()? snap.val() : [];
@@ -10771,7 +10676,7 @@ $('setThemeBtn').onclick = () => { $('settingsMenu').classList.add('hidden'); re
 $('themeClose').onclick = () => $('themeModal').classList.add('hidden');
 $('themeModal').addEventListener('click', e => { if(e.target.id==='themeModal') $('themeModal').classList.add('hidden'); });
 
-/* ═══════════════ 🗂 시간표 — Diary가 유일한 원본, Google Calendar는 송신 전용 ═══════════════ */
+/* ═══════════════ 🗂 시간표 — Diary 업무 중 연결된 일정은 Google ID로 대조 ═══════════════ */
 let schedDate = '';
 let schedCache = null, schedStale = false;
 /* 기존 코드와의 호환을 위해 세대번호는 남기되, 시간표는 더 이상 Calendar GET을 시작하지 않는다. */
@@ -10807,7 +10712,7 @@ function diaryScheduleRows(){
 
     /* 같은 객체가 어떤 렌더 경로에서 중복 수집되더라도 한 번만 표시한다.
        서로 다른 Diary 업무는 시간이 같아도 각각 보여 준다. */
-    const key = `${source}:${t.id || t.origin || String(t.text)}`;
+    const key = t.gcalId ? "linked:"+t.gcalId : `${source}:${t.id || t.origin || String(t.text)}`;
     if(seen.has(key)) return;
     seen.add(key);
 
@@ -10885,6 +10790,7 @@ function openSchedDrawer(){
   requestAnimationFrame(()=> $('schedDrawer').classList.add('on'));
   clearLegacyScheduleCache(schedDate);
   /* 열자마자 지금 시각이 보이게 — 아침 8시부터 훑어 내려갈 일이 없다 */
+  window.DiaryLinks?.check(true);
   loadSchedule().then(() => requestAnimationFrame(() => scrollScheduleToNow(false)));
 }
 function closeSchedDrawer(){
@@ -11029,97 +10935,8 @@ function openTaskFromTimeline(t){
     if(el) el.scrollIntoView({behavior:'smooth', block:'center'});
   }, 80);
 }
-/* 캘린더 일정 클릭 → 모달로 수정·삭제 */
-let evEditing = null;
-$('evClose').onclick = () => { $('evModal').classList.add('hidden'); evEditing = null; };
-$('evModal').addEventListener('click', e => { if(e.target.id==='evModal') $('evClose').onclick(); });
-$('evOpen').onclick = () => { if(evEditing && evEditing.link) window.open(evEditing.link, '_blank'); };
-$('evSave').onclick = async () => {
-  if(!evEditing) return;
-  const v = $('evStart').value, mins = +$('evDur').value, title = $('evText').value.trim();
-  if(!v){ toast('시작 시각을 입력해 주세요'); return; }
-  if(!title){ toast('제목을 입력해 주세요'); return; }
-  try{
-    const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'Asia/Seoul';
-    const [h, m] = v.split(':').map(Number);
-    const st = new Date(schedDate+'T00:00:00'); st.setHours(h, m, 0, 0);
-    const en = new Date(st.getTime() + mins*60000);
-    const key = evEditing.calendarKey || calendarKeyFromTarget();
-    await calendarApiFetch(`/api/events/${encodeURIComponent(evEditing.id)}?calendar=${key}`, {
-      method:'PATCH',
-      body: JSON.stringify({summary:title, location:$('evLoc').value.trim(),
-        start:{dateTime:st.toISOString(), timeZone:tz}, end:{dateTime:en.toISOString(), timeZone:tz}})
-    });
-    let linked = false, linkedWrites = [];
-    day.cats.forEach(c => c.tasks.forEach(t => {
-      if(t.gcalId && t.gcalId === evEditing.id){
-        t.time = v;
-        t.timeDay = t.due || curDate;
-        t.dur = mins;
-        const pre = `[${catNameOf(c)}] `;
-        t.text = title.startsWith(pre) ? title.slice(pre.length) : title;
-        linked = true;
-        linkedWrites.push({t, cat:c});
-      }
-    }));
-    if(linked){
-      markDirty(); renderCats();
-      linkedWrites.forEach(x => confirmScheduleWrite(x.t, x.cat));
-      schedulePendingRechecks();
-    }
-    $('evModal').classList.add('hidden'); evEditing = null;
-    toast(linked? '일정과 Daily Log에 함께 반영했어요' : '일정을 수정했어요');
-    loadSchedule(true);
-  }catch(e){ toast('수정 실패 — 잠시 후 다시 시도해 주세요'); }
-};
-$('evDelete').onclick = async () => {
-  if(!evEditing) return;
-  if(!(await askConfirm(`"${evEditing.title}"
-
-이 시간 계획을 취소할까요?
-캘린더 일정만 사라지고, 업무는 목록에 그대로 남습니다.`,
-    {title:'🗑 시간 계획 취소', ok:'취소하기', cancel:'그대로 두기', danger:true}))) return;
-  const deleting = evEditing;
-  try{
-    const key = deleting.calendarKey || 'all';
-
-    /* 시간표에서 지우는 경우에도 연결된 Diary 업무를 먼저 찾아 둔다.
-       새 버전 일정은 diaryTaskId로 만든 중복 사본까지 서버에서 함께 청소한다. */
-    const linkedTasks = [];
-    day.cats.forEach(c => c.tasks.forEach(t => { if(t.gcalId === deleting.id) linkedTasks.push(t); }));
-    (inbox||[]).forEach(t => { if(t.gcalId === deleting.id) linkedTasks.push(t); });
-    (priv||[]).forEach(t => { if(t.gcalId === deleting.id) linkedTasks.push(t); });
-
-    await calendarApiFetch(`/api/events/${encodeURIComponent(deleting.id)}?calendar=${key}`, {method:'DELETE'});
-    dropEventFromScheduleCache(deleting.id, key);          /* Google 재조회보다 UI를 먼저 정확히 만든다 */
-
-    for(const t of linkedTasks){
-      if(!t.id) continue;
-      try{ await calendarApiFetch(`/api/task-events/${encodeURIComponent(t.id)}?calendar=all`, {method:'DELETE'}); }
-      catch(e){ console.warn('linked duplicate cleanup skipped', e); }
-    }
-
-    let linked = false;
-    day.cats.forEach(c => c.tasks.forEach(t => {
-      if(t.gcalId && t.gcalId === deleting.id){
-        t.gcalId = ''; t.gcalCalendar = ''; t.gcalSig = ''; t.time = ''; t.timeDay = ''; linked = true;
-      }
-    }));
-    (inbox||[]).forEach(t => { if(t.gcalId === deleting.id){ t.gcalId=''; t.gcalCalendar=''; t.gcalSig=''; t.time=''; t.timeDay=''; linked=true; } });
-    (priv||[]).forEach(t => { if(t.gcalId === deleting.id){ t.gcalId=''; t.gcalCalendar=''; t.gcalSig=''; t.time=''; t.timeDay=''; linked=true; } });
-    if(linked){ markDirty(); markInbox(); markPriv(); }
-
-    $('evModal').classList.add('hidden'); evEditing = null;
-    renderCats(); renderInbox(); renderPriv();
-    toast(linked? '시간 계획을 취소했어요 — 업무는 목록에 그대로 있어요' : '일정을 정리했어요');
-
-    /* Google Calendar의 최종 일관성 지연이 있어도 tombstone 때문에 삭제한 일정은 재등장하지 않는다. */
-    setTimeout(() => loadSchedule(true), 1200);
-  }catch(e){
-    console.warn('Schedule event delete failed', e);
-    toast('삭제 실패 — Google Calendar에 일정이 실제로 남아 있는지 확인해 주세요');
-  }
-};
+/* 시간표에서는 원본 업무의 편집과 삭제 경로만 쓴다. */
+$('evClose').onclick=()=>$('evModal').classList.add('hidden');
 
 /* 예쁜 입력 모달 — prompt 대체 */
 let askResolve = null;
@@ -12538,6 +12355,9 @@ $('vacSave').onclick = async () => {
   const note = $('vacNote').value.trim();
   const rec = {id:uid8(), type, start:st, end:en, time: type==='quarter'? ($('vacTime').value||'16:00') : (k.start||''), note, gcalId:''};
 
+  if($('vacSave').disabled)return;
+  if(vacs.some(x=>x.type===type&&x.start===st&&(x.end||x.start)===en&&x.time===rec.time))return toast('이미 등록된 휴가예요');
+  $('vacSave').disabled=true;
   /* Google Calendar 등록 — 서버가 OAuth 갱신을 전담 */
   try{
     const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'Asia/Seoul';
@@ -12554,10 +12374,14 @@ $('vacSave').onclick = async () => {
       body.end   = {dateTime:d1.toISOString(), timeZone:tz};
     }
     const key = calendarKeyFromTarget();
-    const j = await calendarApiFetch(`/api/events?calendar=${key}`, {method:'POST', body:JSON.stringify(body)});
+    rec.gcalCalendar=key;
+    const same=(await DiaryLinks.listed(key,st)).some(e=>DiaryLinks.same(e,body));
+    if(same){toast('Google에 같은 휴가가 있어 중복 등록을 멈췄어요');return}
+    const j = await withTimeout(calendarApiFetch(`/api/events?calendar=${key}`, {method:'POST', body:JSON.stringify(body)}),18000);
+    if(!j?.event?.id)throw Error('calendar');
     rec.gcalId = (j.event && j.event.id) || '';
     toast(`캘린더에 ${k.label}을(를) 등록했어요`);
-  }catch(e){ toast('캘린더 등록 실패 — 앱에는 저장했어요'); }
+  }catch(e){ toast('Google 등록 확인 필요 · 휴가는 Diary에 기록합니다'); }finally{$('vacSave').disabled=false}
 
   vacs.push(rec); markVacs(); renderVacList(); refreshArchive();
 };
@@ -12575,12 +12399,7 @@ function renderVacList(){
   box.querySelectorAll('button[data-id]').forEach(b => b.onclick = async () => {
     const v = vacs.find(x => x.id === b.dataset.id); if(!v) return;
     if(!(await askConfirm('이 휴가를 삭제할까요?\n캘린더 일정도 함께 지웁니다.', {title:'🏖 휴가 삭제', ok:'삭제', danger:true}))) return;
-    if(v.gcalId){
-      try{
-        const key = calendarKeyFromTarget();
-        await calendarApiFetch(`/api/events/${encodeURIComponent(v.gcalId)}?calendar=${key}`, {method:'DELETE'});
-      }catch(e){}
-    }
+    if(v.gcalId&&!await DiaryLinks.erase(v)){toast('Google에서 삭제를 확인하지 못했어요');return}
     vacs = vacs.filter(x => x.id !== v.id);
     markVacs(); renderVacList(); refreshArchive();
     toast('휴가를 삭제했어요');
@@ -12700,7 +12519,7 @@ $('brandName').onclick = () => {
 };
 
 /* 지금 떠 있는 창이 있으면 하나 닫고 true 반환 */
-const OVERLAYS = ['confirmModal','deskModal','askModal','dexProgModal','stampTimeModal','perModal','delayModal','doneCatNoteModal','doneLibModal','diaryExpMenu','undoModal','aiModal','evtModal','vacModal','evModal','bankModal','diaryModal',
+const OVERLAYS = ['paperPick','confirmModal','deskModal','askModal','dexProgModal','stampTimeModal','perModal','delayModal','doneCatNoteModal','doneLibModal','diaryExpMenu','undoModal','aiModal','evtModal','vacModal','evModal','bankModal','diaryModal',
                   'fontModal','themeModal','backupModal','settingsMenu','exportMenu','lightbox'];
 function topOverlay(){
   for(const id of OVERLAYS){
@@ -12710,6 +12529,7 @@ function topOverlay(){
   return null;
 }
 function closeAllOverlays(){
+  window.PaperPick?.close();
   window.Desk?.close();
   if(cfResolve) finishChoice(null);                 /* 기다리는 확인창이 있으면 취소로 정리 */
   if(askResolve) finishAsk(false);
@@ -12719,6 +12539,7 @@ function closeAllOverlays(){
 function closeOneOverlay(){
   const el = topOverlay();
   if(el){
+    if(el.id==='paperPick'){PaperPick.close();return true}
     if(el.id === 'confirmModal'){ finishChoice(null); return true; }
     if(el.id === 'dexProgModal'){ $('dexProgCancel').click(); return true; }   /* 만드는 중엔 '중단'으로만 */
     /* 닫기 버튼이 있으면 그 동작을 그대로(저장 등) 태움 */
@@ -13153,6 +12974,9 @@ function ovAddGoal(){
   if(el){ el.scrollIntoView({behavior:'smooth', block:'center'}); el.focus(); }
 }
 </script>
-<script src="./diary-desk.js?v=20261230.1"></script>
+<script src="./diary-desk.js?v=20261230.2"></script>
+<script src="./diary-links.js?v=20261230.2"></script>
+<script src="./diary-pocket.js?v=20261230.2"></script>
+<script src="./diary-paper.js?v=20261230.2"></script>
 </body>
 </html>

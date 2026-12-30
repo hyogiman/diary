@@ -25,7 +25,13 @@ const data = {},
       return {
         get: async () => {
           calls.push('get ' + path);
-          const v = data[path];
+          const v = /taskDrawers\/(trash|saved)$/.test(path)
+            ? Object.fromEntries(
+                Object.entries(data)
+                  .filter(([k, x]) => k.startsWith(path + '/') && x)
+                  .map(([k, x]) => [k.slice(path.length + 1), x]),
+              )
+            : data[path];
           return { exists: () => v != null, val: () => structuredClone(v ?? null) };
         },
         set: async (v) => {
@@ -41,7 +47,19 @@ const data = {},
         child(k) {
           return db.ref(path + '/' + k);
         },
-        update: async () => {},
+        update: async (batch) => {
+          if (path === fail) throw Error('offline');
+          for (const [p, v] of Object.entries(batch)) {
+            if (v === null) delete data[path + '/' + p];
+            else data[path + '/' + p] = JSON.parse(JSON.stringify(v));
+          }
+        },
+        transaction: async (fn) => {
+          const next = fn(structuredClone(data[path] ?? null));
+          if (next === undefined) return { committed: false };
+          data[path] = JSON.parse(JSON.stringify(next));
+          return { committed: true, snapshot: { val: () => structuredClone(next) } };
+        },
         push() {
           return db.ref(path + '/child');
         },
@@ -63,8 +81,7 @@ const dom = new JSDOM(source, {
       return {
         ok: true,
         status: 200,
-        text: async () =>
-          JSON.stringify({ calendars: { work: { events: [] }, family: { events: [] } } }),
+        text: async () => JSON.stringify({ calendars: { work: { events: [] }, family: { events: [] } } }),
       };
     };
     w.firebase = {
@@ -137,17 +154,7 @@ async function view(v) {
   assert(!text().includes('PRIVATE'));
   assert(text().includes('기한 초과'));
   assert(text().includes('검토'));
-  for (const v of [
-    'queue',
-    'projects',
-    'find',
-    'brief',
-    'review',
-    'annual',
-    'handover',
-    'trend',
-    'home',
-  ]) {
+  for (const v of ['queue', 'projects', 'find', 'brief', 'review', 'annual', 'handover', 'trend', 'home']) {
     await view(v);
     assert(!text().includes('HIDDEN'));
     assert(!text().includes('PRIVATE'));
@@ -272,6 +279,205 @@ async function view(v) {
   run('lockDiaryNow()');
   await wait();
   assert(!text().includes('컨디션별'));
+  // Synthetic Calendar server. Every action below is confined to the in-memory fixture.
+  await view('list');
+  run("askConfirm=async()=>true; askChoice=async()=> 'keep';");
+  const events = new Map(),
+    posts = [],
+    changes = [];
+  let mode = 'ok';
+  w.fetch = async (url, opts = {}) => {
+    assert(url.includes('/api/events'), 'No outside requests');
+    const u = new URL(url),
+      id = u.pathname.split('/events/')[1],
+      method = opts.method || 'GET';
+    const reply = (json, status = 200) => ({
+      ok: status >= 200 && status < 300,
+      status,
+      headers: { get: () => 'application/json' },
+      json: async () => json,
+    });
+    const calendar = u.searchParams.get('calendar');
+    if (method === 'GET' && id) {
+      if (mode === 'fail') return reply({ error: 'denied' }, 403);
+      if (mode === 'empty') return reply({});
+      if (mode === 'gone') return reply({ error: 'gone' }, 410);
+      if (!events.has(id)) return reply({ error: 'not found' }, 404);
+      return reply({ event: events.get(id), calendar });
+    }
+    if (method === 'GET')
+      return reply({ calendars: { work: { events: [...events.values()] }, family: { events: [] } } });
+    if (method === 'DELETE') {
+      events.delete(id);
+      return reply({ ok: true });
+    }
+    const body = JSON.parse(opts.body);
+    const e = {
+      id: id || body.id,
+      title: body.summary,
+      start: body.start.dateTime || body.start.date,
+      end: body.end.dateTime || body.end.date,
+      allDay: !!body.start.date,
+    };
+    events.set(e.id, e);
+    if (method === 'POST') {
+      posts.push(e);
+      if (mode === 'lost') throw Error('response lost');
+    } else changes.push(e);
+    await wait(10);
+    return reply({ event: e, calendar });
+  };
+  w.TextEncoder = TextEncoder;
+  Object.defineProperty(w.crypto, 'subtle', { value: require('node:crypto').webcrypto.subtle });
+  const addFixture = (box, id) =>
+    run(
+      "(()=>{const t=Object.assign(newTask(),{id:'" +
+        id +
+        "',text:'" +
+        id +
+        "',time:'12:15',timeDay:curDate,due:curDate,deadline:DiaryCore.shift(curDate,2),place:'desk',note:'memo',dur:45,alarm:30,files:[{name:'sample.txt'}]});" +
+        box +
+        '.push(t);return t})()',
+    );
+  const t = addFixture('priv', 'pp');
+  await Promise.all([w.openCalendar(t, null), w.openCalendar(t, null)]);
+  assert.equal(posts.length, 1, el('toast').textContent);
+  assert.equal(data[root + 'priv'].find((t) => t.id === 'pp').gcalId, t.gcalId);
+  assert.match(t.gcalId, /^[0-9a-v]{5,1024}$/);
+  t.text = 'changed';
+  assert(await w.openCalendar(t, null));
+  assert.equal(changes.length, 1);
+  const gid = t.gcalId;
+  for (mode of ['fail', 'empty']) {
+    await w.DiaryLinks.check(true);
+    assert.equal(t.gcalId, gid);
+    assert.equal(t.time, '12:15');
+  }
+  mode = 'ok';
+  const event = events.get(gid);
+  event.start = ds + 'T13:30:00';
+  event.end = ds + 'T14:15:00';
+  await w.DiaryLinks.check(true);
+  assert.equal(t.time, '13:30');
+  events.delete(gid);
+  await w.DiaryLinks.check(true);
+  assert.equal(t.gcalId, '');
+  assert.equal(t.due, '');
+  assert.equal(t.time, '');
+  assert(t.deadline && t.place && t.note && t.files.length);
+  assert.equal(data[root + 'priv'].find((t) => t.id === 'pp').gcalId, '');
+  const ib = addFixture('inbox', 'ib');
+  mode = 'lost';
+  assert.equal(await w.openCalendar(ib, null), false);
+  assert(!ib.gcalId);
+  mode = 'ok';
+  await w.openCalendar(ib, null);
+  assert(ib.gcalId);
+  assert.equal(posts.length, 2);
+  assert.equal(data[root + 'inbox'][0].gcalId, ib.gcalId);
+  const ghost = ib.gcalId;
+  mode = 'gone';
+  await w.DiaryLinks.check(true);
+  assert(!ib.gcalId);
+  mode = 'ok';
+  events.delete(ghost);
+  console.log(
+    'OK event ID checks, simultaneous clicks, PATCH, 403/404/410, moved events, lost response and both boxes',
+  );
+  const example = addFixture('day.cats[0].tasks', 'drawer');
+  example.plus = { next: 'next', log: [{ id: 'abc', ms: 2000 }], review: ds };
+  example.goal = 'test';
+  run('markDirty()');
+  await run('saveNowConfirmed()');
+  const tray = (k) =>
+    Object.entries(data).filter(([path, v]) => path.startsWith(root + 'taskDrawers/' + k + '/') && v);
+  fail = 'diaries/test';
+  assert.equal(await w.Pocket.move([example], 'saved'), false);
+  assert(row('drawer'));
+  fail = '';
+  assert.equal(await w.Pocket.move([example], 'saved'), true, el('toast').textContent);
+  assert(!row('drawer'));
+  const [storePath, entry] = tray('saved')[0];
+  assert(entry.task.files.length && entry.task.deadline);
+  await w.Pocket.open('saved');
+  assert(el('pocketRows').textContent.includes('drawer'));
+  const tomorrow = run('DiaryCore.shift(curDate,1)');
+  await w.Pocket.restore('saved', storePath.split('/').at(-1), tomorrow);
+  assert.equal(run('curDate'), tomorrow);
+  assert(row('drawer'), el('toast').textContent);
+  const item = row('drawer').t;
+  assert.equal(item.due, tomorrow);
+  assert.equal(item.timeDay, tomorrow);
+  assert.equal(item.deadline, '');
+  assert.equal(item.time, '12:15');
+  assert.equal(item.files[0].name, 'sample.txt');
+  assert.equal(item.place, 'desk');
+  assert.equal(item.plus.log[0].ms, 2000);
+  assert.equal(item.plus.next, 'next');
+  assert.equal(item.goal, 'test');
+  assert.equal(item.alarm, 30);
+  assert.equal(item.dur, 45);
+  assert.equal(item.plus.review, '');
+  assert.equal(tray('saved').length, 0);
+  assert(await w.Pocket.move([item], 'trash'), el('toast').textContent);
+  assert(!row('drawer'));
+  let [trashPath, deleted] = tray('trash')[0];
+  assert(!w.Pocket.expired(deleted, deleted.at + 30 * 86400000 - 1));
+  assert(w.Pocket.expired(deleted, deleted.at + 30 * 86400000));
+  await w.Pocket.open('trash');
+  await w.Pocket.restore('trash', trashPath.split('/').at(-1), tomorrow);
+  assert(row('drawer'));
+  assert.equal(tray('trash').length, 0);
+  assert(await w.Pocket.move([row('pp').t], 'trash'), el('toast').textContent);
+  assert(!row('pp'));
+  const expired = tray('trash')[0];
+  expired[1].at -= 31 * 86400000;
+  await w.Pocket.sweep();
+  assert.equal(tray('trash').length, 0);
+  assert(await w.Pocket.move([row('ib').t], 'saved'), el('toast').textContent);
+  assert(!row('ib'));
+  assert.equal(tray('saved').length, 1);
+  const activeCat = row('drawer').c;
+  assert(await w.Pocket.move(activeCat.tasks, 'trash', activeCat), el('toast').textContent);
+  assert(!row('drawer'));
+  assert.equal(tray('trash').length, 1);
+  assert.equal(posts.length, 2);
+  const duplicate = addFixture('inbox', 'same');
+  const payload = w.calBody(duplicate, null);
+  const old = { id: 'old', start: payload.start.dateTime, end: payload.end.dateTime, title: payload.summary };
+  events.set('old', old);
+  events.set('old2', { ...old, id: 'old2' });
+  assert.equal(await w.openCalendar(duplicate, null), false);
+  events.delete('old2');
+  assert(await w.openCalendar(duplicate, null));
+  assert.equal(duplicate.gcalId, 'old');
+  assert.equal(posts.length, 2);
+  duplicate.time = '16:00';
+  run('markInbox()');
+  await w.DiaryLinks.check(true);
+  assert.equal(duplicate.time, '16:00');
+  run("askChoice=async()=> 'remove'");
+  assert(await w.Pocket.move([duplicate], 'trash'), el('toast').textContent);
+  assert(!events.has('old'));
+  assert(!row('same'));
+  assert.equal(tray('trash').find(([, v]) => v.task.id === 'same')[1].task.gcalId, '');
+  console.log('OK matching event confirmation, multiple matches, local edit and linked deletion');
+  console.log(
+    'OK rollback on rejected write, move and restore across dates, details, 30-day expiry, bulk deletion',
+  );
+  w.Desk.settings();
+  click('#dx-mode');
+  click('[data-p=o2]');
+  assert.equal(el('dx-mode').value, 'work');
+  click('#deskClose');
+  click('#datePick');
+  click('[data-p=months]');
+  click('[data-p="year+"]');
+  click('[data-p=m1]');
+  click('[data-p=close]');
+  assert.equal(run('curDate'), tomorrow);
+  console.log('OK date and select controls');
+
   await auth.cb(null);
   assert(el('desk').hidden);
   assert.equal(errors.length, 0);
