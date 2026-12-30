@@ -760,7 +760,7 @@
     const mark = now ? '오늘' : curDate < todayStr() ? '지난 기록' : '다가올 날';
     const hero = q
       ? hint('확인일이 되면 오늘 화면으로 돌아옵니다. 항목을 눌러 상태를 바꿀 수 있습니다.')
-      : `<div class="dx-hero"><div class="dx-kicker"><span>${mark}</span> ${+curDate.slice(5, 7)}월 ${+curDate.slice(-2)}일 ${DOW[new Date(curDate + 'T12:00:00').getDay()]}요일</div><div class="paper-illust" aria-hidden="true">${window.PaperPick?.drawing(now) || ''}</div><h2>${focus}</h2>
+      : `<div class="dx-hero"><div class="dx-kicker"><span>${mark}</span> ${+curDate.slice(5, 7)}월 ${+curDate.slice(-2)}일 ${DOW[new Date(curDate + 'T12:00:00').getDay()]}요일</div><div class="paper-illust" aria-hidden="true">${DayDecor.sticker(day.decor?.stamp) || window.PaperPick?.drawing(now) || ''}</div><h2>${esc(day.decor?.caption || focus)}</h2>
     ${top.map((x, i) => taskLineHtml(x, false, i, bins[ids.find((k) => getRows(k).includes(x))])).join('') || hint(!now ? '이날의 계획을 적어 둘 수 있어요.' : personal() ? '오늘은 어떤 하루를 보내고 싶으세요?' : '가장 먼저 하고 싶은 일부터 한 줄 적어 보세요.')}
     <div class="dx-actions">${btn('add', personal() ? '+ 개인 용무' : '+ 업무', '', 'strong') + (!personal() ? btn('carry', '미완료 가져오기') : btn('diary', '일기와 컨디션'))}</div></div>`;
     let bodyHtml = ids

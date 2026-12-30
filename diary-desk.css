@@ -2162,3 +2162,572 @@ body:has(#undoModal:not(.hidden)) {
   color: var(--accent-deep);
   font-weight: 700;
 }
+
+/* 오늘의 색종이 */
+body[data-theme='lilac'] {
+  --paper: #f0eafb;
+  --paper-deep: #e5daf4;
+  --card: #fcf9ff;
+  --ink: #403555;
+  --ink-soft: #756787;
+  --accent: #8460aa;
+  --accent-deep: #694291;
+  --rule: #d8c8ec;
+  --blue: #4c53a1;
+  --motif: radial-gradient(#946fbb1a 1.5px, transparent 1.6px);
+  --pitch: 17px;
+}
+body[data-theme='lemon'] {
+  --paper: #fff3c8;
+  --paper-deep: #f9e8b4;
+  --card: #fffcf0;
+  --ink: #433e26;
+  --ink-soft: #796b40;
+  --accent: #827326;
+  --accent-deep: #64561d;
+  --rule: #e3d59c;
+  --blue: #3e6d77;
+  --motif:
+    linear-gradient(90deg, #e5b34e14 50%, transparent 50%), linear-gradient(#e5b34e14 50%, transparent 50%);
+  --pitch: 32px;
+}
+body[data-theme='soda'] {
+  --paper: #ddf3fa;
+  --paper-deep: #cde8f2;
+  --card: #f7fcff;
+  --ink: #233f57;
+  --ink-soft: #536f82;
+  --accent: #267696;
+  --accent-deep: #175f80;
+  --rule: #b6d9e8;
+  --blue: #3258a5;
+  --motif:
+    radial-gradient(circle at 35% 40%, #ffffff9e 3px, transparent 4px),
+    radial-gradient(circle at 85% 90%, #549dc117 2px, transparent 3px);
+  --pitch: 38px;
+}
+body[data-theme='berry'] {
+  --paper: #fce6ee;
+  --paper-deep: #f5d5e1;
+  --card: #fff9fb;
+  --ink: #563441;
+  --ink-soft: #89596a;
+  --accent: #bd4768;
+  --accent-deep: #9e3858;
+  --rule: #edc2d4;
+  --blue: #68569d;
+  --motif:
+    linear-gradient(90deg, #cf688413 50%, transparent 50%), linear-gradient(#cf688413 50%, transparent 50%);
+  --pitch: 25px;
+}
+body[data-theme='sage'] {
+  --paper: #e6efdb;
+  --paper-deep: #d6e6cc;
+  --card: #fbfdf6;
+  --ink: #34482d;
+  --ink-soft: #617653;
+  --accent: #527845;
+  --accent-deep: #3d6132;
+  --rule: #c3d6b5;
+  --blue: #32677e;
+  --motif:
+    linear-gradient(90deg, #648d500e 1px, transparent 1px), linear-gradient(#648d500e 1px, transparent 1px);
+  --pitch: 17px;
+}
+body:is(
+  [data-theme='lilac'],
+  [data-theme='lemon'],
+  [data-theme='soda'],
+  [data-theme='berry'],
+  [data-theme='sage']
+) {
+  --field: var(--card);
+  --surface: var(--card);
+  --gray: var(--ink-soft);
+  --done: color-mix(in srgb, var(--ink-soft), var(--paper) 29%);
+  background: var(--paper);
+  background-image: var(--motif);
+  background-size: var(--pitch) var(--pitch);
+}
+body:is(
+    [data-theme='lilac'],
+    [data-theme='lemon'],
+    [data-theme='soda'],
+    [data-theme='berry'],
+    [data-theme='sage']
+  )
+  :is(#topbar, .paper) {
+  border-color: var(--rule);
+  background-color: var(--card);
+}
+#themeList,
+#fontList {
+  display: grid;
+  gap: 8px;
+}
+:is(#themeList, #fontList) button {
+  margin: 0;
+  min-width: 0;
+  color: var(--ink);
+}
+#themeList .th-opt.on,
+#fontList .font-opt.on {
+  background: var(--paper-deep);
+}
+#themeList .th-swatch {
+  transform: rotate(-5deg);
+  box-shadow: 1px 2px 0 #543e201c;
+}
+#themeList [data-palette] .th-swatch:before {
+  content: '';
+  position: absolute;
+  inset: -4px 10px auto;
+  height: 9px;
+  background: #b8a08160;
+  transform: rotate(9deg);
+}
+@media (min-width: 760px) {
+  :is(#themeModal, #fontModal) .bk-card {
+    max-width: 750px !important;
+  }
+  #themeList,
+  #fontList {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* 같은 속지를 미리보기, 오늘 카드, 전체 목록에 쓴다. */
+[data-tape='peach'] {
+  --washi: #ffb196;
+}
+[data-tape='sky'] {
+  --washi: #93cef3;
+}
+[data-tape='mint'] {
+  --washi: #8cd9ba;
+}
+[data-tape='violet'] {
+  --washi: #c9a9ed;
+}
+[data-tape='gold'] {
+  --washi: #f4d16f;
+}
+[data-paper] {
+  --dot: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+[data-paper='dots'] {
+  --grain: radial-gradient(var(--dot) 1.1px, transparent 1.3px);
+  --spacing: 14px;
+}
+[data-paper='grid'] {
+  --grain:
+    linear-gradient(90deg, var(--dot) 1px, transparent 1px), linear-gradient(var(--dot) 1px, transparent 1px);
+  --spacing: 20px;
+}
+[data-paper='lines'] {
+  --grain: linear-gradient(transparent calc(100% - 1px), var(--dot) 1px);
+  --spacing: 28px;
+}
+#todayView[data-paper]:not([data-paper='']) :is(.dx-hero, #sheet > .paper),
+#decSample,
+.dec-cell {
+  background-image: var(--grain, none);
+  background-size: var(--spacing) var(--spacing);
+}
+#dayDecor {
+  gap: 4px;
+  padding: 8px 10px;
+  height: 36px;
+}
+#dayDecor.decorated,
+#dayDecor:hover {
+  background: var(--paper-deep);
+  border-color: var(--accent);
+}
+#todayView .paper-illust:has(.dec-stamp) {
+  width: clamp(60px, 21%, 91px);
+  top: 11px;
+  transform: rotate(9deg);
+  opacity: 1;
+}
+.dec-stamp {
+  display: block;
+  width: 100%;
+  max-height: 100%;
+  filter: drop-shadow(1px 0 white) drop-shadow(-1px 0 white) drop-shadow(0 2px white)
+    drop-shadow(0 2px 1px #5b40212b);
+}
+#sheetDecor:not([hidden]) {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  margin: -4px 0 14px;
+  overflow-wrap: anywhere;
+  color: var(--pencil);
+  font: calc(1.55rem * var(--hand-size))/1.25 var(--hand);
+}
+#sheetDecor .dec-stamp {
+  width: 50px;
+  flex: none;
+}
+#sheetDecor:empty,
+#sheetDecor:has(span:empty):not(:has(svg)) {
+  margin: 0;
+}
+#sheetDecor:before,
+#decSample:before {
+  content: '';
+  position: absolute;
+  top: -6px;
+  left: calc(50% - 43px);
+  width: 86px;
+  height: 17px;
+  transform: rotate(-4deg);
+  background: repeating-linear-gradient(45deg, #fff4 0 4px, transparent 4px 8px), var(--washi, var(--tape));
+}
+#sheetDecor:before {
+  top: -4px;
+}
+.dx-dialog:has(#decForm) {
+  width: min(100%, 510px);
+  overscroll-behavior: contain;
+}
+#decSample {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  min-height: 91px;
+  border: 1px solid var(--rule);
+  border-radius: 11px 18px 10px 6px;
+  background-color: var(--card);
+  margin: 14px 1px;
+  padding: 12px 16px;
+  box-shadow: var(--bookshadow);
+}
+#decSample strong {
+  font: clamp(22px, calc(1.8rem * var(--hand-size)), 34px)/1.2 var(--hand);
+  color: var(--pencil);
+  overflow-wrap: anywhere;
+}
+#decSample span:not(:empty) {
+  width: 62px;
+  flex: none;
+  transform: rotate(-7deg);
+}
+#decForm fieldset {
+  border: 0;
+  padding: 0;
+  margin-top: 12px;
+}
+#decForm legend,
+#decForm label {
+  color: var(--pen);
+  font-weight: 700;
+  font-size: 14px;
+  margin: 0 0 5px;
+}
+#decForm small {
+  font-weight: 400;
+  margin-left: 5px;
+  font-size: 12px;
+}
+#decCaption {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--rule);
+  background: var(--field);
+  color: var(--ink);
+  padding: 7px 11px;
+  border-radius: 10px;
+  font: 21px/1.25 var(--hand);
+}
+#decForm fieldset div {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+#decForm .dec-patterns {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+#decForm [data-choice] {
+  display: grid;
+  place-items: center;
+  color: var(--pen);
+  background: var(--card);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  min-height: 39px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  padding: 4px;
+}
+#decForm [data-choice][aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1.3px var(--accent);
+  background-color: var(--paper-deep);
+  color: var(--accent-deep);
+}
+#decForm [data-choice]:hover {
+  border-color: var(--accent);
+}
+#decForm .dec-stamp {
+  width: min(100%, 43px);
+  aspect-ratio: 1;
+}
+#decForm i {
+  width: 84%;
+  height: 18px;
+  background: repeating-linear-gradient(45deg, #fff4 0 4px, transparent 4px 8px), var(--washi, var(--tape));
+  transform: rotate(-6deg);
+}
+.dec-save {
+  display: flex;
+  gap: 9px;
+  justify-content: space-between;
+  margin-top: 18px;
+}
+#decForm[aria-busy='true'] {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+/* 기록 달력 */
+#monthGrid {
+  padding: 8px 12px 13px;
+  box-shadow: var(--bookshadow);
+}
+.dec-month {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 2px 9px;
+  border-bottom: 1px dashed var(--rule);
+  color: var(--pencil);
+  font-size: 14px;
+  font-weight: 650;
+}
+#monthGrid .cal-grid {
+  gap: 4px;
+  border: 0;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+#monthGrid .cal-dow span {
+  border: 0;
+}
+#monthGrid .cal-cell {
+  background: color-mix(in srgb, var(--paper) 38%, var(--card));
+  min-height: 87px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 4px 3px 7px;
+  gap: 2px;
+  isolation: isolate;
+  min-width: 0;
+}
+#monthGrid .cal-cell.has {
+  background: color-mix(in srgb, var(--paper-deep) 55%, var(--card));
+}
+#monthGrid .cal-cell.holi {
+  background: var(--blush);
+}
+#monthGrid .cal-cell.pad {
+  visibility: hidden;
+}
+#monthGrid .cal-cell.today {
+  box-shadow: inset 0 0 0 1px var(--accent);
+  border-color: var(--accent);
+}
+#monthGrid .cal-cell:hover {
+  border-color: var(--accent);
+  background-color: var(--paper-deep);
+}
+#monthGrid .cal-cell.sat:not(.holi) .cal-d,
+#monthGrid .cal-dow span:last-child {
+  color: var(--blue);
+}
+#monthGrid .cal-d {
+  position: relative;
+  min-width: 35px;
+  min-height: 32px;
+  font: 600 clamp(18px, calc(1.4rem * var(--hand-size)), 26px)/1 var(--hand);
+  padding: 2px 6px;
+}
+#monthGrid .today .cal-d,
+#monthGrid .cal-d:hover,
+#calendarDecor[aria-pressed='true'] {
+  background: var(--accent-deep);
+  color: var(--card) !important;
+  border-color: transparent;
+  border-radius: 16px;
+}
+#monthGrid .cal-event {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  background: none;
+  border: 0;
+  border-radius: inherit;
+  cursor: cell;
+}
+#monthGrid .cal-line {
+  font-size: 12px;
+  line-height: 1.32;
+  overflow-wrap: anywhere;
+}
+#monthGrid .cal-dot {
+  right: 6px;
+  top: 7px;
+  background: var(--accent);
+  width: 5px;
+  height: 5px;
+}
+.dec-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  pointer-events: none;
+}
+.dec-cell .dec-stamp {
+  width: 42px;
+  transform: rotate(-6deg);
+}
+.cal-cell:has(.dec-cell) .cal-dot {
+  display: none;
+}
+.dec-cell:before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 4px;
+  width: 27%;
+  height: 8px;
+  transform: rotate(-12deg);
+  background: repeating-linear-gradient(45deg, #fff4 0 3px, transparent 3px 6px), var(--washi, var(--tape));
+  z-index: -1;
+}
+#monthGrid.painting .cal-cell {
+  cursor: pointer;
+  border-style: dashed;
+  border-color: var(--accent);
+}
+#monthGrid.painting .cal-event {
+  cursor: pointer;
+}
+#monthGrid.painting #decorMonthStats {
+  font-size: 0;
+}
+#monthGrid.painting #decorMonthStats:after {
+  content: '꾸밀 날짜를 누르세요';
+  font-size: 14px;
+}
+#evtHint {
+  margin-top: 7px;
+}
+@media (max-width: 640px) {
+  #archiveView {
+    padding: 0 9px;
+  }
+  #monthGrid {
+    padding: 6px;
+  }
+  #monthGrid .cal-grid {
+    gap: 2px;
+  }
+  #monthGrid .cal-cell {
+    padding: 3px 0;
+    min-height: 68px;
+    border-radius: 8px;
+  }
+  #monthGrid .cal-line {
+    font-size: 11px;
+  }
+  #monthGrid .cal-dot {
+    right: 2px;
+    top: 3px;
+    width: 4px;
+    height: 4px;
+  }
+  .dec-cell .dec-stamp {
+    width: min(34px, 90%);
+  }
+  #dayDecor {
+    width: 36px;
+    padding: 0;
+  }
+  #dayDecor span {
+    display: none;
+  }
+  #decForm fieldset div {
+    gap: 4px;
+  }
+  #decForm [data-choice] {
+    font-size: 12px;
+    padding: 2px;
+  }
+}
+@media (max-width: 374px) {
+  #dateNav .date-chip {
+    padding: 8px 2px !important;
+  }
+  #dateNav .ymd {
+    font-size: 13px;
+  }
+  #dateNav #goToday {
+    padding: 0 6px;
+  }
+}
+@media print {
+  #dayDecor,
+  #sheetDecor,
+  .dec-month {
+    display: none !important;
+  }
+  #todayView #sheet > .paper {
+    background-image: none !important;
+  }
+}
+
+#todayView .dx-hero::after {
+  background-color: var(--washi, var(--tape));
+}
+#dayList .day-card > .dec-stamp {
+  width: 45px;
+  flex: none;
+}
+#deskModal #decForm #decCaption {
+  font: calc(1.38rem * var(--hand-size))/1.32 var(--hand);
+}
+#decForm #decSample .dec-stamp {
+  max-height: 62px;
+}
+#decForm .dec-stamps .dec-stamp {
+  height: auto;
+  max-height: none;
+}
+#decSample .dec-stamp {
+  height: 60px;
+}
+#todayView .dx-hero .paper-illust .dec-stamp {
+  max-height: 86px;
+}
+#decForm .dec-save .strong {
+  background: var(--accent-deep);
+  color: var(--card);
+}
+#monthGrid .cal-cell.today .cal-d {
+  background: var(--accent-deep);
+  color: var(--card) !important;
+}
+
+#toast {
+  width: max-content;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}

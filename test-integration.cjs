@@ -874,10 +874,10 @@ async function view(v) {
   assert(text().includes('복사 테스트'));
   console.log('OK selective copy to today, independent progress, original, merge and carry deduplication');
   // In-memory day and local version store. No contact with user accounts.
-  const kv = new Map();
-  w.idbGet = async (k) => structuredClone(kv.get(k));
-  w.idbSet = async (k, v) => kv.set(k, structuredClone(v));
-  w.idbDel = async (k) => kv.delete(k);
+  Object.assign(w, {
+    indexedDB: require('fake-indexeddb').indexedDB,
+    IDBKeyRange: require('fake-indexeddb').IDBKeyRange,
+  });
   const originalDay = {
     updatedAt: 1234,
     note: '기록 전',
@@ -1034,6 +1034,106 @@ async function view(v) {
   assert(hist.some((x) => x.data?.cats?.[0]?.tasks?.[0]?.note === '삭제 전 퀵메모'));
   assert(w.thinHist(hist, Date.now() + 31 * 86400000).length === 0);
   console.log('OK concurrent write guard, date-filtered trash and local version retention');
+  const now = Date.now();
+  const rows = Array.from({ length: 34 }, (_, i) => ({
+    ts: now - i * 2000,
+    data: { memo: '수정 ' + i },
+    why: i === 33 ? '업무 삭제 직전' : i % 2 ? '자동 저장' : '내용 삭제·수정 직전',
+  }));
+  const todayRows = w.thinHist(rows, now, ds);
+  assert.equal(todayRows.length, 20);
+  assert(todayRows.some((v) => v.why === '업무 삭제 직전'));
+  assert.equal(w.thinHist(rows, now + 86400000, ds).length, 0);
+  assert(w.thinHist(rows, now, prior).length <= 4);
+  const reasons = Object.fromEntries(rows.map((r) => [r.ts, r.why]));
+  const keep = w.thinUndoKeys(
+    rows.map((r) => r.ts),
+    reasons,
+    prior,
+  );
+  assert.equal(keep.length, 4);
+  assert(keep.includes(rows[33].ts));
+  assert.equal(
+    w.thinUndoKeys(
+      rows.map((r) => r.ts),
+      reasons,
+      ds,
+    ).length,
+    11,
+  );
+  assert.equal(w.thinUndoKeys([now - 31 * 86400000], {}, prior).length, 0);
+  const limited = w.boundedHist(rows, 300);
+  assert.equal(limited.bytes, Buffer.byteLength(JSON.stringify(limited.records)));
+  assert(limited.bytes <= 300 && limited.records.length > 0);
+  await w.idbSet('hist:test:' + prior, rows);
+  await w.idbSet('hist:other:' + prior, rows);
+  await w.idbSet('draft:test:' + prior, rows);
+  await w.sweepLocalVers();
+  assert.equal((await w.idbGet('hist:test:' + prior)).length, 4);
+  assert.equal((await w.idbGet('hist:other:' + prior)).length, 34);
+  assert.equal((await w.idbGet('draft:test:' + prior)).length, 34);
+  data[root + 'undoIdx'] = { [prior]: reasons, goals: reasons };
+  data[root + 'undo/' + prior + '/' + rows[30].ts] = { data: { memo: '정리 대상' } };
+  data[root + 'undo/goals/' + rows[0].ts] = { data: { memo: '유지' } };
+  await w.sweepServerVers();
+  assert(data[root + 'undo/goals/' + rows[0].ts]);
+  assert.equal(data[root + 'undo/' + prior + '/' + rows[30].ts], undefined);
+  console.log('OK scoped local and server history, age, size and important changes');
+  // Day decoration shares the day record and can be removed without affecting other fields.
+  await w.Desk.go('home');
+  const beforeDecor = structuredClone(data[path]);
+  click('#dayDecor');
+  click('#decForm [data-value="kitty"]');
+  click('#deskClose');
+  assert(!data[path].decor);
+  click('#dayDecor');
+  click('#decForm [data-value="bloom"]');
+  click('#decForm [data-value="dots"]');
+  click('#decForm [data-value="mint"]');
+  el('decCaption').value = '기억할 하루 <b>테스트</b>';
+  submit('decForm');
+  await wait();
+  assert.equal(data[path].decor.stamp, 'bloom');
+  assert.equal(el('todayView').dataset.paper, 'dots');
+  assert.equal(el('todayView').dataset.tape, 'mint');
+  assert(!d.querySelector('.dx-hero h2 b'));
+  assert.equal(d.querySelector('.dx-hero h2').textContent, '기억할 하루 <b>테스트</b>');
+  assert.equal(data[path].cats[0].tasks[0].note, beforeDecor.cats[0].tasks[0].note);
+  await run('loadDay(curDate)');
+  assert(el('sheetDecor').querySelector('.dec-stamp'));
+  assert.equal(w.undoEmpty({ decor: { stamp: 'sunny' } }), false);
+  assert.equal(w.DayDecor.clean({ stamp: 'bad', paper: 'bad', tape: 'bad' }), null);
+  click('#dayDecor');
+  click('#decForm [type=reset]');
+  submit('decForm');
+  await wait();
+  assert(!data[path].decor);
+  assert.equal(w.undoSignature(data[path]), w.undoSignature(beforeDecor));
+  assert((await w.getLocalVers(ds)).some((v) => v.data?.decor?.stamp === 'bloom'));
+  click('#setFontBtn');
+  assert.equal(d.querySelectorAll('.font-opt').length, 13);
+  click('#fontClose');
+  click('#setThemeBtn');
+  assert.equal(d.querySelectorAll('.th-opt').length, 15);
+  click('#themeClose');
+  const other = ds.slice(0, 8) + (ds.endsWith('01') ? '02' : '01');
+  const otherKey = root + other.replaceAll('-', '/');
+  data[otherKey] = { memo: '유지', decor: { stamp: 'cloud' }, unknownField: 'preserve' };
+  w.DayDecor.open(other, data[otherKey]);
+  click('#decForm [data-value="cup"]');
+  submit('decForm');
+  await wait();
+  assert.equal(data[otherKey].memo, '유지');
+  assert.equal(data[otherKey].decor.stamp, 'cup');
+  assert.equal(data[otherKey].unknownField, 'preserve');
+  w.DayDecor.open(other, data[otherKey]);
+  click('#decForm [data-value="heart"]');
+  data[otherKey].decor.stamp = 'stars';
+  submit('decForm');
+  await wait();
+  assert.equal(data[otherKey].decor.stamp, 'stars');
+  click('#deskClose');
+  console.log('OK stationery, safe caption, undo, clear, theme choices, concurrent calendar edits');
   await auth.cb(null);
   assert(el('desk').hidden);
   assert.equal(errors.length, 0);

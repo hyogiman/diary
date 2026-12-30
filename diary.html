@@ -1663,7 +1663,7 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
-<link rel="stylesheet" href="./diary-desk.css?v=20261230.6">
+<link rel="stylesheet" href="./diary-desk.css?v=20261230.7">
 </head>
 
 <body>
@@ -1717,6 +1717,7 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
   <div id="todayView">
     <div id="dateNav">
       <div class="dn-side dn-left">
+        <button class="today-btn" type="button" id="dayDecor" title="이 날짜 꾸미기" aria-label="이 날짜 꾸미기"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12A9 9 0 1 0 12 21Q20 20 21 12L18 12Q12 12 12 18V21"/><path d="M8 7v4m-2-2h4m4-3v2m-1-1h2M7 14l1 1"/></svg><span>다꾸</span></button>
         <button class="date-arrow" id="prevDay">◀</button>
       </div>
       <div class="date-chip">
@@ -1739,6 +1740,7 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
 <section id="desk" hidden><h2 id="deskSectionTitle" hidden></h2><div id="deskTimer" aria-live="off"></div><div id="deskMain"></div></section>
     <div id="sheet">
       <div class="paper">
+        <div id="sheetDecor" hidden></div>
         <div class="sheet-head" style="border-bottom-width:2px">
           <div class="note-wrap">
             <button class="note-label" id="noteToggle" type="button" title="눌러서 열고 닫기">오늘은?</button>
@@ -1875,6 +1877,7 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
       <button class="mini-btn" id="backupBtn">💾 백업</button>
     </div>
     <div class="cal" id="monthGrid" style="background:var(--card);border:1.5px solid var(--rule);border-radius:14px;margin-bottom:8px">
+      <div class="dec-month"><span id="decorMonthStats"></span><button type="button" id="calendarDecor" class="today-btn" aria-pressed="false">달력 꾸미기</button></div>
       <div class="cal-dow"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
       <div class="cal-grid" id="calGrid"></div>
     </div>
@@ -2350,7 +2353,7 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
 <div id="fontModal" class="hidden" style="position:fixed;inset:0;background:rgba(40,25,10,.5);z-index:175;display:flex;align-items:center;justify-content:center;padding:16px">
   <div class="bk-card" style="max-width:460px">
     <h3>✒️ 손글씨 글꼴</h3>
-    <p style="text-align:center;font-size:.82rem;color:var(--ink-soft);margin:8px 0 14px">남김말 · 메모 · 일기에 쓰이는 글꼴이에요</p>
+    <p style="text-align:center;font-size:.82rem;color:var(--ink-soft);margin:8px 0 14px">오늘의 제목과 메모, 일기, 달력 숫자에 적용돼요</p>
     <div id="fontList"></div>
     <div class="pin-row" style="margin:14px 0 4px">
       <span class="pin-label">크기</span>
@@ -2393,7 +2396,8 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
 <div id="toast"></div>
 <input type="file" id="fileInput" class="hidden">
 
-<script src="./diary-core.js?v=20261230.6"></script>
+<script src="./diary-core.js?v=20261230.7"></script>
+<script src="./diary-decor.js?v=20261230.7"></script>
 <div id="deskModal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="deskTitle"><div class="dx-dialog"><header><h3 id="deskTitle"></h3><button id="deskClose" class="dx-btn">닫기</button></header><div id="deskBody"></div></div></div>
 <script>
 /* ═══════════════ ① Firebase 설정 — 본인 프로젝트 값으로 교체 ═══════════════ */
@@ -2795,7 +2799,7 @@ let arcYear = new Date().getFullYear(), arcMonth = null;
 let mediaRecorder = null, recChunks = [];
 
 function todayStr(){ const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
-function emptyDay(){ return { note:'', memo:'', memoFiles:[], cats:[], notes:[], diary:[], dnote:'', mood:0, cond:0, prioOrder:[], rests:[], wx:null }; }
+function emptyDay(){ return { decor:null, note:'', memo:'', memoFiles:[], cats:[], notes:[], diary:[], dnote:'', mood:0, cond:0, prioOrder:[], rests:[], wx:null }; }
 /* ☕ 쉰 시간 — {id, s:시작(ms), e:끝(ms), n:내용}. 끝난 휴식만 담는다(진행 중인 것은 기기에만).
    ★ emptyDay 에 넣었으므로 isDayEmpty 가 자동으로 함께 본다.
      휴식만 기록한 날이 '빈 날'로 지워지지 않게 하는 것이 이 한 줄의 목적이다. */
@@ -3084,7 +3088,7 @@ auth.onAuthStateChanged(async u => {
     await loadDay(curDate);
     window.Pocket?.sweep();
     restoreRest();                    /* 켜 둔 채 앱이 꺼졌다면 이어서 잰다 */
-    sweepLocalVers();                 /* 기기에 묵은 판본이 남아 있으면 치운다 */
+    maintainVersions(true);
   }else{
     window.DiaryLinks?.reset();window.Pocket?.reset();window.PaperPick?.close();
     inboxReady=privReady=false;
@@ -3278,7 +3282,9 @@ function backfillDoneOrigin(cats){
   return cats;
 }
 function normalize(v){
+  const decor=DayDecor.clean(v.decor);
   return {
+    ...(decor?{decor}:{}),
     ...(v.restoredAt ? {restoredAt:v.restoredAt} : {}),
     note: v.note||'', memo: v.memo||'', diary: normDiary(v.diary), dnote: v.dnote||'', wx: v.wx||null,
     mood: +v.mood||0, cond: +v.cond||0,
@@ -3314,6 +3320,8 @@ $('goToday').onclick = () => {
   loadDay(t);
 };
 $('datePick').addEventListener('change', e => { if(e.target.value) loadDay(e.target.value); });
+$('dayDecor').onclick=()=>DayDecor.open();
+$('calendarDecor').onclick=()=>DayDecor.toggle();
 function renderDate(){
   const d = new Date(curDate+'T12:00:00');
   $('ymdText').textContent = `${d.getFullYear()}.${d.getMonth()+1}.${d.getDate()}(${DOW[d.getDay()]})`;
@@ -3349,9 +3357,10 @@ function peekRefresh(){
 const UNDO_KEEP = 3;                          /* 굴러가는 보관본 */
 const UNDO_KEEP_RISK = 8;                     /* 위험한 변화 직전 — 따로 오래 붙잡는다 */
 const UNDO_RISK_AGE = 30*24*60*60*1000;       /* 위험 보관본도 한 달까지 */
-const UNDO_GAP = 5*60*1000;
+const UNDO_GAP = 60*60*1000;
 const RISKY_WHY = ['전체 삭제 직전', '많이 지워지기 직전', '되돌리기 직전',
-  '업무 삭제 직전','카테고리 삭제 직전','업무 보관 직전','내용 삭제·수정 직전','이월 업무 정리 직전','직접 보관'];
+  '업무 삭제 직전','카테고리 삭제 직전','업무 보관 직전','내용 삭제·수정 직전','이월 업무 정리 직전','직접 보관',
+  '동기화 직전','못 보낸 글 되살리기 직전','다른 기기 변경 직전'];
 const isRiskyWhy = w => RISKY_WHY.includes(String(w || ''));
 /* 어느 보관본이 «위험한 변화 직전»인지 알아야 지킬 수 있는데, 내용까지 받으면 무겁다.
    그래서 아주 작은 색인(undoIdx/{날짜}/{시각} = 까닭)을 따로 둔다. 한 줄에 스무 글자 남짓. */
@@ -3382,7 +3391,7 @@ function undoSignature(raw){
 function riskyChange(before, after){
   const a = normalize(before), b = normalize(after);
   const less = (x,y) => x && !(y||'').includes(x);
-  if(less(a.note,b.note)||less(a.memo,b.memo)||less(a.dnote,b.dnote)||
+  if((a.decor && !sameUndoValue(a.decor,b.decor))||less(a.note,b.note)||less(a.memo,b.memo)||less(a.dnote,b.dnote)||
      less(diaryTextOf(a.diary),diaryTextOf(b.diary))||diaryImgsOf(a.diary).length>diaryImgsOf(b.diary).length||
      a.memoFiles.length>b.memoFiles.length||a.rests.length>b.rests.length) return true;
   const notes = new Map(b.notes.map(n=>[n.id,n]));
@@ -3418,22 +3427,41 @@ function deviceName(){
   try{ localStorage.setItem('devName', guess); }catch(e){}
   return guess;
 }
-/* 오래된 보관본을 솎아 낸다 — 최근 것은 촘촘히, 지난 것은 듬성듬성 남긴다.
-   예전에는 최신 8개만 남겨서, 오래 작업하면 정작 되살리고 싶은 시점이 밀려나 사라졌다. */
-/* 남길 보관본을 고른다 — 최근 UNDO_KEEP 개 + 위험한 변화 직전 UNDO_KEEP_RISK 개.
-   whyOf 는 시각 → 까닭. 모르는 것은 보통 보관본으로 본다. */
-function thinUndoKeys(keys, whyOf){
-  const now = Date.now(), sorted = keys.slice().sort((a,b) => b-a);
-  const keep = new Set();
-  let plain = 0, risk = 0;
-  for(const ts of sorted){
-    if(now - ts > UNDO_RISK_AGE) continue;                 /* 한 달 넘으면 버림 */
-    if(isRiskyWhy(whyOf && whyOf[ts])){
-      if(risk < UNDO_KEEP_RISK){ keep.add(ts); risk++; }
-    }else if(plain < UNDO_KEEP){ keep.add(ts); plain++; }
-    if(plain >= UNDO_KEEP && risk >= UNDO_KEEP_RISK) break;
-  }
-  return [...keep];
+/* 편집 도중의 글자 수정이 명시적인 삭제·보관·복원 지점을 모두 밀어내지 않게 한다. */
+function importantVersions(items,limit,reason){
+  const risky=items.filter(x=>isRiskyWhy(reason(x)));
+  const confirmed=risky.filter(x=>reason(x)!=='내용 삭제·수정 직전');
+  return [...new Set([risky[0],...confirmed,...risky].filter(Boolean))].slice(0,limit);
+}
+function thinUndoKeys(keys,whyOf,ds){
+  const now=Date.now(), past=/^\d{4}-\d{2}-\d{2}$/.test(ds) && ds<todayStr();
+  const sorted=keys.filter(k=>now-k<UNDO_RISK_AGE).sort((a,b)=>b-a);
+  const reason=k=>whyOf?.[k];
+  return [...importantVersions(sorted,past?3:UNDO_KEEP_RISK,reason),
+    ...sorted.filter(k=>!isRiskyWhy(reason(k))).slice(0,past?1:UNDO_KEEP)];
+}
+/* 날짜가 넘어가도 다시 열지 않은 일지까지 정리한다. 색인만 읽고 일지 본문에는 쓰지 않는다. */
+async function sweepServerVers(){
+  const user=USER;
+  if(!user || navigator.onLine===false)return;
+  const root=db.ref('diaries/'+user.uid);
+  try{
+    const index=(await withTimeout(root.child('undoIdx').get(),10000)).val()||{};
+    if(USER!==user)return;
+    const changes={};
+    for(const [ds,reasons] of Object.entries(index)){
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(ds)||!reasons)continue;
+      const keys=Object.keys(reasons).filter(k=>/^\d{13}$/.test(k)).map(Number);
+      const keep=new Set(thinUndoKeys(keys,reasons,ds));
+      for(const ts of keys)if(!keep.has(ts)){
+        changes['undo/'+ds+'/'+ts]=changes['undoIdx/'+ds+'/'+ts]=null;
+        delete undoKeys[ds];
+        if(undoWhy[ds])delete undoWhy[ds][ts];
+      }
+      if(keep.size)undoLast[ds]=Math.max(undoLast[ds]||0,...keep);
+    }
+    if(Object.keys(changes).length)await root.update(changes);
+  }catch{/* 다음 연결 또는 로그인 시 다시 정리한다. */}
 }
 /* 삭제·보관 경로에서도 원본과 색인을 업무 이동과 같은 Firebase 업데이트로 저장한다. */
 let undoClock=0;
@@ -3459,7 +3487,7 @@ async function finishUndo({ds,ts,why,user}){
     }catch{return}
   }
   const all=[...new Set([...undoKeys[ds],ts])];
-  const keep=new Set(thinUndoKeys(all,reasons));
+  const keep=new Set(thinUndoKeys(all,reasons,ds));
   const old=all.filter(k=>!keep.has(k));
   undoKeys[ds]=[...keep];
   if(!old.length) return;
@@ -3532,8 +3560,7 @@ async function saveNow(){
   const risky = dayBase ? riskyChange(dayBase, isEmpty? {} : clean) : false;
   const why = isEmpty ? '전체 삭제 직전' : risky ? '내용 삭제·수정 직전' : '내용이 바뀌기 직전';
   saveInFlight = true;
-  if(dayBase) pushLocalVer(ds, dayBase, why);
-  pushLocalVer(ds, isEmpty ? {} : clean, '자동 저장');
+  pushLocalVer(ds, isEmpty ? {} : clean, '자동 저장', dayBase, why);
   if(dayBase && (risky || Date.now() - (undoLast[ds]||0) > UNDO_GAP)){
     if(!await pushUndo(ds, dayBase, why)) toast('서버에 이전 판본을 보관하지 못했어요. 현재 내용은 계속 저장합니다.');
   }
@@ -3585,6 +3612,7 @@ document.addEventListener('visibilitychange', () => {
 
 /* ───────── 시트 렌더 ───────── */
 function renderSheet(){
+  DayDecor.render();
   $('dayNote').value = day.note;
   grow($('dayNote'), 0);
   hideNote();                       /* 날짜를 옮기면 다시 가려 둔다 */
@@ -4654,6 +4682,7 @@ function switchTab(mode){
   const today = (mode === true || mode === 'today');
   const goal  = (mode === 'goal');
   const arch  = (mode === false || mode === 'archive');
+  if(!arch && DayDecor.editing())DayDecor.toggle(false);
   if(arcDiary && !arch){ arcDiary = false; $('arcLockBtn').classList.add('hidden'); if(!openingDiary) armLock(); }
   $('todayView').classList.toggle('hidden', !today);
   $('dateNav').classList.toggle('hidden', !today);
@@ -4769,7 +4798,7 @@ async function renderArchive(){
     const holi = holidayOf(ds);
     const vac  = vacationOf(ds);
     const evt  = eventOf(ds);
-    const cell = document.createElement('button');
+    const cell = document.createElement('div');
     const fullVac = isFullVac(ds);
     cell.className = 'cal-cell ' + (has?'has':'none')
       + (ds===tstr?' today':'') + (dow===0||holi||fullVac?' holi':'') + (dow===6?' sat':'');
@@ -4783,7 +4812,7 @@ async function renderArchive(){
       if(diaryHas(dv.diary))   lines.push('<span class="cal-line">📖 일기</span>');
       else if(dv.dnote.trim()) lines.push('<span class="cal-line">🌱 오늘 메모</span>');
     }
-    cell.innerHTML = `<button class="cal-d" title="${ds} 일지 열기">${d}</button>` + lines.slice(0,2).join('')
+    cell.innerHTML = `<button class="cal-d" aria-label="${ds} ${arcDiary?'일기':'일지'} 열기">${d}</button><button class="cal-event" aria-label="${ds} 이벤트 편집"></button>` + DayDecor.cell(md[dd]?.decor) + lines.slice(0,2).join('')
       + (has? '<span class="cal-dot"></span>':'');
     cell.title = [ds, holi, evt? ((evt.icon||'')+' '+(evt.text||'')).trim() : '', vac? '휴가: '+vac : '']
       .filter(Boolean).join(' · ');
@@ -4813,11 +4842,13 @@ async function renderArchive(){
     cell.querySelector('.cal-d').onclick = e => {
       e.stopPropagation();
       if(lpFired){ lpFired = false; return; }
+      if(DayDecor.editing())return DayDecor.open(ds,md[dd]||null);
       if(arcDiary){ openDiaryOn(ds); return; }
       switchTab('today'); loadDay(ds);                 // 숫자 → 그 날짜 일지로
     };
     cell.onclick = () => {
       if(lpFired){ lpFired = false; return; }
+      if(DayDecor.editing())return DayDecor.open(ds,md[dd]||null);
       openEventEditor2(ds);                            // 빈 공간 → 이벤트 편집
     };
     grid.appendChild(cell);
@@ -4825,6 +4856,8 @@ async function renderArchive(){
 
   const rest = (7 - ((firstDow + dim) % 7)) % 7;
   for(let i=0;i<rest;i++){ const sp=document.createElement('div'); sp.className='cal-cell pad'; grid.appendChild(sp); }
+
+  DayDecor.month(md);
 
   /* 그 달의 일자 카드 */
   const list = $('dayList'); list.innerHTML = '';
@@ -4886,6 +4919,15 @@ async function renderArchive(){
       <div class="dc-ring" style="background:conic-gradient(var(--accent) ${pct*3.6}deg, #F0E2C6 0)">
         <span style="background:var(--card);border-radius:50%;width:34px;height:34px;display:flex;align-items:center;justify-content:center">${pct}%</span>
       </div>`;
+    if(v.decor){
+      if(!v.note)card.querySelector('.dc-note').textContent=v.decor.stamp ? DayDecor.describe({...v.decor,caption:''}) : '꾸민 날';
+      if(!all.length){
+        card.querySelector('.dc-ring').remove();
+        const subtitle=card.querySelector('.dc-sub');
+        subtitle.textContent=subtitle.textContent.replace(/^업무 0건 · 완료 0건( · )?/,'');
+        if(v.decor.stamp)card.insertAdjacentHTML('beforeend',DayDecor.sticker(v.decor.stamp));
+      }
+    }
     card.onclick = () => { switchTab(true); loadDay(`${arcYear}-${arcMonth}-${dd}`); };
     list.appendChild(card);
   });
@@ -5645,7 +5687,7 @@ $('sizeStatBtn').onclick = async () => {
         const byTs = root.undo[ds] || {};
         const all = Object.keys(byTs).map(Number).sort((a,b) => b-a);
         const whyOf = {}; all.forEach(t => { whyOf[t] = (byTs[t]||{}).why || ''; });
-        const keep = new Set(thinUndoKeys(all, whyOf));
+        const keep = new Set(thinUndoKeys(all, whyOf, ds));
         all.forEach(t => { if(!keep.has(t)) oldUndo.push({ds, ts:t, bytes: bytes(byTs[t])}); });
       });
       return;
@@ -6575,6 +6617,7 @@ function undoSummary(d, kind){
   if(z.notes) bits.push(`회의록 ${z.notes}건`);
   if(d.memo || d.memoFiles.length)bits.push('메모');
   if(diaryHas(d.diary) || d.dnote || d.mood || d.cond)bits.push('일기');
+  if(d.decor)bits.push('다꾸');
   if(d.rests.length)bits.push('휴식 '+d.rests.length+'건');
   const first = (d.cats||[]).flatMap(c => (c.tasks||[]).map(t => (t.text||'').trim())).filter(Boolean)[0]
              || (d.memo||'').trim() || (d.note ? '오늘의 한마디' : '');
@@ -6616,6 +6659,7 @@ function undoPreviewText(d, kind){
   }
   const v = normalize(d || {});
   const files = fs => {if(fs.length) L.push('  첨부 · '+fs.map(f=>f.name||f.type||'파일').join(', '))};
+  if(v.decor)L.push('다꾸 · '+DayDecor.describe(v.decor));
   if(v.note) L.push('오늘의 한마디 · '+v.note);
   for(const c of v.cats){
     L.push((L.length?'\n':'')+'['+(c.name||'이름 없는 카테고리')+']');
@@ -6661,7 +6705,7 @@ async function renderUndoList(){
   [...$('undoWhat').children].forEach(b=> b.classList.toggle('on',b.dataset.w===(kind||'day')));
   for (const id of ['undoPrev','undoNext','undoTrash']) $(id).classList.toggle('hidden',!!kind);
   $('undoHelp').textContent=kind?'보관한 내용을 확인한 뒤 전체를 되돌릴 수 있어요.':
-    '선택한 시점의 날짜별 일지 전체를 복원합니다. 업무 한 건만 찾으려면 휴지통을 열어 주세요.';
+    '해당 날짜의 일지 전체를 복원해요. 업무 한 건은 휴지통에서 찾을 수 있어요. 이 기기에는 최근 24시간 기록을 오늘 최대 20개까지, 서버에는 지난 날짜별로 주요 변경 3개와 일반 기록 1개까지 30일간 남겨요.';
   const d=new Date(ds+'T12:00:00');
   $('undoDate').textContent=UNDO_SPECIAL[ds]||ds+' ('+DOW[d.getDay()]+')';
   box.innerHTML='<div class="undo-none">보관한 내용을 확인하고 있어요…</div>';
@@ -9756,74 +9800,123 @@ function dropDraft(ds){
   try{ Promise.resolve(idbDel(draftKey(ds))).catch(()=>{}); }catch(e){}
 }
 
-/* 기기의 수정 전후 기록을 날짜와 계정별로 직렬 저장한다. 최근 기록은 촘촘히, 삭제 직전은 따로 유지한다. */
+/* 기기 복구 이력만 제한한다. 미전송 초안, 사진 캐시, 동기화 대기열은 별개다. */
 const histKey = ds => `hist:${USER.uid}:${ds}`;
-const HIST_MAX=60;
+const HIST_MAX=20, HIST_BYTES=30000000, HIST_AGE=86400000;
 const localHistWrites=new Map();
-function thinHist(list,now){
-  const sorted=list.filter(v=>v && v.data && now-v.ts<UNDO_RISK_AGE).sort((a,b)=>b.ts-a.ts);
-  const reserved=sorted.filter(v=>isRiskyWhy(v.why)).slice(0,12);
-  const keep=new Set(reserved),seen=new Set();
+function thinHist(list,now,ds=todayStr()){
+  const sorted=list.filter(v=>v && v.data && now-v.ts<HIST_AGE).sort((a,b)=>b.ts-a.ts);
+  const past=ds<todayStr();
+  const keep=new Set(importantVersions(sorted,past?3:5,v=>v.why));
   for(const v of sorted){
-    if(keep.size>=HIST_MAX)break;
-    const age=now-v.ts;
-    const step=age<120000?1:age<600000?30000:age<3600000?300000:age<86400000?3600000:86400000;
-    const bucket=step+'-'+Math.floor(v.ts/step);
-    if(!seen.has(bucket))keep.add(v);
-    seen.add(bucket);
+    if(keep.size>=(past?4:HIST_MAX))break;
+    keep.add(v);
+    if(past&&!isRiskyWhy(v.why))break;
   }
   return sorted.filter(v=>keep.has(v));
 }
-function pushLocalVer(ds,snapshot,why='자동 저장'){
-  if(!USER || !ds || !snapshot) return Promise.resolve(false);
-  const user=USER,key=histKey(ds),data=JSON.parse(JSON.stringify(snapshot)),ts=Date.now();
-  const work=(localHistWrites.get(key)||Promise.resolve()).then(async()=>{
-    const list=(await idbGet(key))||[];
-    const last=list.reduce((a,b)=>!a||a.ts<b.ts?b:a,null);
-    if(last && undoSignature(last.data)===undoSignature(data)){
-      if(isRiskyWhy(why) || !last.why || last.why==='자동 저장') last.why=why;
-      last.ts=Math.max(ts,last.ts);
-    }else list.unshift({ts:Math.max(ts,(last?.ts||0)+1),data,why});
-    await idbSet(key,thinHist(list,ts));
-    if(user===USER)noteHistDate(ds);
-    return true;
-  }).catch(()=>false);
+function boundedHist(list,limit=HIST_BYTES){
+  let bytes=2;
+  const records=[];
+  for(const v of list){
+    const extra=new Blob([JSON.stringify(v)]).size+(records.length?1:0);
+    if(bytes+extra>limit)continue;
+    bytes+=extra;records.push(v);
+  }
+  return {records,bytes:records.length?bytes:0};
+}
+/* 날짜별 바이트 색인과 판본을 한 트랜잭션으로 갱신한다. 평소에는 한 날짜만 읽는다.
+   재시작·자정에는 예전 버전에서 날짜 목록에 빠진 키까지 계정별로 다시 훑는다. */
+async function writeHist(uid,ds,additions=[]){
+  const database=await idbOpen(), prefix='hist:'+uid+':', meta='histSize:'+uid;
+  return new Promise((resolve,reject)=>{
+    const tx=database.transaction('kv','readwrite'),store=tx.objectStore('kv');
+    tx.oncomplete=()=>resolve(true);
+    tx.onabort=()=>reject(tx.error);
+    const sizes=store.get(meta);
+    sizes.onsuccess=()=>{
+      const rebuild=!ds||!sizes.result;
+      const index=rebuild?{}:sizes.result;
+      function record(key,list){
+        const date=key.slice(prefix.length);
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return;
+        const rows=thinHist(Array.isArray(list)?list:[],Date.now(),date);
+        if(date===ds)for(const {ts,data,why} of additions){
+          const last=rows[0];
+          if(last && undoSignature(last.data)===undoSignature(data)){
+            if(isRiskyWhy(why)||!last.why||last.why==='자동 저장')last.why=why;
+            last.ts=Math.max(ts,last.ts);
+          }else rows.unshift({ts:Math.max(ts,(last?.ts||0)+1),data,why});
+        }
+        const {records,bytes}=boundedHist(thinHist(rows,Date.now(),date));
+        if(!records.length){store.delete(key);delete index[date];return}
+        index[date]={bytes,ts:records[0].ts};
+        if(date===ds||records.length!==list?.length)store.put(records,key);
+      }
+      function finish(){
+        let total=Object.values(index).reduce((n,x)=>n+x.bytes,0);
+        const oldest=Object.keys(index).sort((a,b)=>Number(a===todayStr())-Number(b===todayStr())||index[a].ts-index[b].ts);
+        for(const date of oldest){
+          if(total<=HIST_BYTES)break;
+          total-=index[date].bytes;
+          store.delete(prefix+date);delete index[date];
+        }
+        store.put(index,meta);
+      }
+      if(rebuild){
+        let found=false;
+        const cursor=store.openCursor(IDBKeyRange.bound(prefix,prefix+'\uffff'));
+        cursor.onsuccess=()=>{
+          const c=cursor.result;
+          if(!c){if(ds&&!found)record(prefix+ds,[]);finish();return}
+          if(c.key===prefix+ds)found=true;
+          record(c.key,c.value);c.continue();
+        };
+      }else{
+        const read=store.get(prefix+ds);
+        read.onsuccess=()=>{record(prefix+ds,read.result);finish()};
+      }
+    };
+  });
+}
+function pushLocalVer(ds,snapshot,why='자동 저장',before=null,previousWhy='내용이 바뀌기 직전'){
+  if(!USER||!ds||!snapshot)return Promise.resolve(false);
+  const uid=USER.uid,key=histKey(ds),ts=Date.now();
+  const additions=JSON.parse(JSON.stringify([...(before?[{ts,data:before,why:previousWhy}]:[]),{ts,data:snapshot,why}]));
+  const work=(localHistWrites.get(key)||Promise.resolve()).then(()=>writeHist(uid,ds,additions)).catch(()=>false);
   localHistWrites.set(key,work);
   work.then(()=>{if(localHistWrites.get(key)===work)localHistWrites.delete(key)});
   return work;
 }
 async function getLocalVers(ds){
-  if(!USER || !ds) return [];
+  if(!USER||!ds)return [];
   const key=histKey(ds);
   try{
     await localHistWrites.get(key);
-    const list=(await idbGet(key))||[];
-    return thinHist(list,Date.now());
+    return thinHist((await idbGet(key))||[],Date.now(),ds);
   }catch{return []}
 }
-function dropLocalVers(ds){ try{ Promise.resolve(idbDel(histKey(ds))).catch(()=>{}); }catch(e){} }
-/* 판본이 남아 있는 날짜 목록 — IndexedDB 는 열쇠를 훑을 수단이 마땅치 않아 따로 적어 둔다 */
-const HIST_DATES = () => `histDates:${USER ? USER.uid : 'anon'}`;
-function noteHistDate(ds){
-  try{
-    const a = JSON.parse(localStorage.getItem(HIST_DATES()) || '[]');
-    if(!a.includes(ds)){ a.push(ds); localStorage.setItem(HIST_DATES(), JSON.stringify(a.slice(-60))); }
-  }catch(e){}
-}
-/* 앱을 열 때 한 번 — 1시간이 지나 남길 것이 없어진 날짜의 판본을 치운다.
-   서버는 건드리지 않으므로 통신이 늘지 않는다. */
 async function sweepLocalVers(){
-  let a = [];
-  try{ a = JSON.parse(localStorage.getItem(HIST_DATES()) || '[]'); }catch(e){ return; }
-  const left = [];
-  for(const ds of a){
-    try{
-      const kept = await getLocalVers(ds);          /* 읽으면서 스스로 솎아낸다 */
-      if(kept.length) left.push(ds); else dropLocalVers(ds);
-    }catch(e){ left.push(ds); }
-  }
-  try{ localStorage.setItem(HIST_DATES(), JSON.stringify(left)); }catch(e){}
+  if(!USER)return;
+  const uid=USER.uid;
+  try{
+    await writeHist(uid);
+    localStorage.removeItem('histDates:'+uid);
+  }catch{}
 }
+let lastHistoryDay='',lastHistorySweep=0;
+function maintainVersions(force=false){
+  if(!USER)return;
+  const rollover=lastHistoryDay!==todayStr();
+  if(force||rollover||Date.now()-lastHistorySweep>=3600000){
+    lastHistorySweep=Date.now();lastHistoryDay=todayStr();
+    sweepLocalVers();
+    if(force||rollover)sweepServerVers();
+  }
+}
+setInterval(()=>maintainVersions(),60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)maintainVersions()});
+window.addEventListener('online',()=>maintainVersions(true));
 const inboxKey = () => `inbox:${USER.uid}`;
 const privKey  = () => `priv:${USER.uid}`;
 const pendKey  = () => `pending:${USER.uid}`;
@@ -10443,12 +10536,27 @@ const HAND_FONTS = [
   {id:'single', name:'싱글데이 — 연필로 쓴 듯한 느낌',        css:"'Single Day'",        size:1.05},
   {id:'dokdo',  name:'독도 — 개성 있는 거친 손글씨',          css:"'Dokdo'",             size:1.1},
   {id:'pen',    name:'나눔펜 — 기본 (얇은 손글씨)',           css:"'Nanum Pen Script'",  size:1.0},
+  {id:'gamja', name:'감자꽃 · 사각사각 연필', css:"'Gamja Flower'", size:1.04, web:true},
+  {id:'story', name:'푸어스토리 · 동화책 한 장', css:"'Poor Story'", size:1, web:true},
+  {id:'cute', name:'큐트체 · 아기자기한 낙서', css:"'Cute Font'", size:1.12, web:true},
+  {id:'sea', name:'동해 독도 · 시원한 붓글씨', css:"'East Sea Dokdo'", size:1.17, web:true},
+  {id:'dongle', name:'동글 · 포근한 둥근 글씨', css:"'Dongle'", size:1.23, web:true},
+  {id:'stylish', name:'스타일리시 · 가느다란 펜', css:"'Stylish'", size:1, web:true},
 ];
+function requestHandFont(f){
+  if(!f.web||$('font-'+f.id))return;
+  const link=document.createElement('link');
+  link.rel='stylesheet';link.id='font-'+f.id;
+  link.href='https://fonts.googleapis.com/css2?family='+f.css.slice(1,-1).replaceAll(' ','+')+'&display=swap';
+  link.onerror=()=>link.remove();
+  document.head.appendChild(link);
+}
 const PREVIEW = '오늘도 한 걸음. 수고했어요 :)';
 let handFont = 'gaegu', handScale = 1;
 
 function applyHand(){
   const f = HAND_FONTS.find(x=>x.id===handFont) || HAND_FONTS[0];
+  requestHandFont(f);
   document.documentElement.style.setProperty('--hand', f.css + ", 'Nanum Pen Script', cursive");
   document.documentElement.style.setProperty('--hand-size', (f.size * handScale).toFixed(2));
   $('fsLabel').textContent = Math.round(handScale*100) + '%';
@@ -10473,6 +10581,7 @@ async function saveHandFont(){
 function renderFontList(){
   const box = $('fontList'); box.innerHTML = '';
   HAND_FONTS.forEach(f => {
+    requestHandFont(f);
     const b = document.createElement('button');
     b.className = 'font-opt' + (f.id===handFont? ' on':'');
     b.innerHTML = `<span class="fname">${f.id===handFont? '✓ ':''}${f.name}</span>
@@ -10675,6 +10784,11 @@ const THEMES = [
   {id:'ink',   name:'먹빛 한지',     desc:'한지 바탕 + 먹색 글씨, 정갈', bg:'#F4F1E8', dot:'#3A3A38'},
   {id:'forest',name:'딥 포레스트',   desc:'어두운 초록 + 라임 포인트',   bg:'#1F2A24', dot:'#8FCB7A'},
   {id:'plum',  name:'플럼 나이트',   desc:'짙은 자주 + 살구 포인트',     bg:'#2A2130', dot:'#E0A0B8'},
+  {id:'lilac', name:'라일락 편지', desc:'연보라 종이와 자두색 잉크', bg:'#f0eafb', dot:'#8460aa'},
+  {id:'lemon', name:'레몬 피크닉', desc:'버터색 체크와 올리브 펜', bg:'#fff3c8', dot:'#827326'},
+  {id:'soda', name:'소다 바다', desc:'파란 물방울과 푸른 잉크', bg:'#ddf3fa', dot:'#267696'},
+  {id:'berry', name:'딸기 우유', desc:'분홍 체크와 딸기색 펜', bg:'#fce6ee', dot:'#bd4768'},
+  {id:'sage', name:'숲속 산책', desc:'세이지 모눈과 이끼색 잉크', bg:'#e6efdb', dot:'#527845'},
 ];
 let todayTheme = '';
 function applyTheme(){
@@ -10698,6 +10812,7 @@ function renderThemeList(){
   const box = $('themeList'); box.innerHTML = '';
   THEMES.forEach(t => {
     const b = document.createElement('button');
+    b.dataset.palette=t.id;
     b.className = 'th-opt' + (t.id===todayTheme? ' on':'');
     b.innerHTML = `<span class="th-swatch" style="background:${t.bg}"><i style="background:${t.dot}"></i></span>
       <span class="th-txt"><b>${t.id===todayTheme? '✓ ':''}${t.name}</b><span>${t.desc}</span></span>`;
@@ -12347,15 +12462,27 @@ async function saveVacs(){
   }catch(e){ vacDirty = true; }
 }
 /* 구글 공식 '대한민국 휴일' 캘린더에서 가져오기 (직접 입력하지 않음) */
+const holidayNextRead=new Map();
 async function loadHolidays(year){
+  /* 달력 재렌더링이 공휴일 요청을 다시 시작하지 않도록 연도별로 묶는다. */
+  if(holidayNextRead.get(year)>Date.now())return;
+  holidayNextRead.set(year,Date.now()+60000);
   const key = `holi:${year}`;
-  try{ const c = await idbGet(key); if(c && c.map){ Object.assign(holidays, c.map); } }catch(e){}
+  const apply=map=>{
+    if(!map||typeof map!=='object')return;
+    let changed=false;
+    for(const [ds,name] of Object.entries(map)){
+      if(ds.startsWith(year+'-')&&holidays[ds]!==name){holidays[ds]=name;changed=true}
+    }
+    if(changed&&arcYear===year&&!$('archiveView').classList.contains('hidden'))refreshArchive();
+  };
+  try{apply((await idbGet(key))?.map)}catch{}
   try{
     const j = await calendarApiFetch(`/api/holidays?year=${encodeURIComponent(year)}`);
     const map = j.holidays || {};
-    Object.assign(holidays, map);
+    holidayNextRead.set(year,Date.now()+6*3600000);
+    apply(map);
     try{ await idbSet(key, {map, ts:Date.now()}); }catch(e){}
-    if(!$('archiveView').classList.contains('hidden')) refreshArchive();
   }catch(e){ /* 실패 시 캐시만 사용 */ }
 }
 /* ── 휴가 입력 모달 ── */
@@ -13018,9 +13145,9 @@ function ovAddGoal(){
   if(el){ el.scrollIntoView({behavior:'smooth', block:'center'}); el.focus(); }
 }
 </script>
-<script src="./diary-desk.js?v=20261230.6"></script>
-<script src="./diary-links.js?v=20261230.6"></script>
-<script src="./diary-pocket.js?v=20261230.6"></script>
-<script src="./diary-paper.js?v=20261230.6"></script>
+<script src="./diary-desk.js?v=20261230.7"></script>
+<script src="./diary-links.js?v=20261230.7"></script>
+<script src="./diary-pocket.js?v=20261230.7"></script>
+<script src="./diary-paper.js?v=20261230.7"></script>
 </body>
 </html>
