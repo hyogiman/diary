@@ -1663,7 +1663,7 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
-<link rel="stylesheet" href="./diary-desk.css?v=20261231.1">
+<link rel="stylesheet" href="./diary-desk.css?v=20261231.2">
 </head>
 
 <body>
@@ -2396,8 +2396,10 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
 <div id="toast"></div>
 <input type="file" id="fileInput" class="hidden">
 
-<script src="./diary-core.js?v=20261231.1"></script>
-<script src="./diary-decor.js?v=20261231.1"></script>
+<script src="./diary-core.js?v=20261231.2"></script>
+<script src="./diary-days.js?v=20261231.2"></script>
+<script src="./diary-meeting.js?v=20261231.2"></script>
+<script src="./diary-decor.js?v=20261231.2"></script>
 <div id="deskModal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="deskTitle"><div class="dx-dialog"><header><h3 id="deskTitle"></h3><button id="deskClose" class="dx-btn">닫기</button></header><div id="deskBody"></div></div></div>
 <script>
 /* ═══════════════ ① Firebase 설정 — 본인 프로젝트 값으로 교체 ═══════════════ */
@@ -3117,6 +3119,7 @@ async function loadDay(dateStr, opts={}){
   await flushSave();                              /* ① 보던 날짜에 먼저 저장 (순서를 바꾸면 안 됨) */
   if(seq !== dayLoadSeq) return;
   curDate = dateStr;                              /* ② 저장이 끝난 뒤에 날짜를 옮긴다 */
+  DiaryDays.load(dateStr);
   dayOwner = null;                                /* 새 내용이 올라오기 전까지는 저장 금지 */
   renderDate();
   const pending = (await getPending()).includes('day:'+dateStr);
@@ -3296,7 +3299,7 @@ function normalize(v){
     rests: normRests(v.rests),
     memoFiles: Array.isArray(v.memoFiles)? v.memoFiles : Object.values(v.memoFiles||{}),
     notes: (Array.isArray(v.notes)? v.notes : Object.values(v.notes||{})).map(n => ({
-      id: n.id||uid8(), title: n.title||'', body: n.body||'',
+      id: n.id||uid8(), title: n.title||'', body: n.body||'', ...(n.marks?{marks:n.marks}:{}),
       meta: { when:(n.meta&&n.meta.when)||'', where:(n.meta&&n.meta.where)||'',
               who:(n.meta&&n.meta.who)||'', agenda:(n.meta&&n.meta.agenda)||'' },
       files: Array.isArray(n.files)? n.files : Object.values(n.files||{})
@@ -4992,7 +4995,7 @@ function buildA4(dateStr, data){
       const naud = n.files.some(f=>f.type==='audio')? '<div style="font-size:12.5px;color:#8A705A;margin-top:6px">🎵 녹음 첨부 있음(백업 ZIP의 첨부 폴더 참고)</div>':'';
       return `<div class="a4-star">📋 ${esc(n.title.trim()||'회의록')}</div>
         ${mrows? `<div style="background:#FFF4DE;border-radius:8px;padding:9px 12px;margin-bottom:8px">${mrows}</div>`:''}
-        <div class="memo-a4" style="min-height:70px;font-family:Pretendard;font-size:14.5px;line-height:1.6">${esc(n.body)}</div>
+        <div class="memo-a4" style="min-height:70px;font-family:Pretendard;font-size:14.5px;line-height:1.6">${Meeting.html(n)}</div>
         <div class="memo-imgs">${nimgs}</div>${naud}`;
     }).join('')}
     ${(privPrint && (data.__priv||[]).length)? `<div class="a4-star">🏠 개인 용무</div>
@@ -5038,7 +5041,7 @@ async function runExport(kind){
   await flushSave();
   try{
     await document.fonts.ready;
-    const canvas = await renderDayCanvas(curDate, {...day, __priv: privPrint? priv.filter(t=>t.text.trim()) : []});
+    const canvas = await renderDayCanvas(curDate, {...day, __priv: privPrint? DiaryDays.items('priv').filter(t=>t.text.trim()) : []});
     const fname = `DailyLog_${curDate}`;
     if(kind==='png'){
       const a = document.createElement('a');
@@ -5520,7 +5523,7 @@ async function buildAIBrief(purpose){
   if(soon.length) out += `\n\n═══ 일주일 안 기한 ═══\n${soon.sort().join('\n')}`;
 
   /* 아직 안 끝난 기타 업무 */
-  const ib = (inbox||[]).filter(t => !t.done && (t.text||'').trim());
+  const ib = DiaryDays.items('inbox').filter(t => !t.done && (t.text||'').trim());
   if(ib.length) out += `\n\n═══ 기타 업무함(미완료) ═══\n${ib.map(t=>` - ${t.text.trim()}`).join('\n')}`;
 
   return out;
@@ -6416,7 +6419,7 @@ let stampTarget = null;                                        /* 지금 찍을 
 let stampReleased = false;                                     /* 글칸 밖을 눌러 대상을 놓았는지 */
 
 function stampable(el){
-  if(!el || el.tagName !== 'TEXTAREA' || el.disabled || el.readOnly) return false;
+  if(!el || (el.tagName !== 'TEXTAREA' && !el.matches('.bn-body[contenteditable]')) || el.disabled || el.readOnly) return false;
   if(!document.contains(el)) return false;
   if(STAMP_ID.includes(el.id)) return true;
   if(stampInDiary(el)) return true;                            /* 일기 본문 (글칸이 여러 개) */
@@ -6452,7 +6455,7 @@ function releaseStamp(){ stampTarget = null; stampReleased = true; refreshStampB
    글칸 밖(빈 공간·다른 버튼)을 누르면 대상을 놓아 준다 — 그래야 엉뚱한 곳에 찍히지 않는다. */
 document.addEventListener('pointerdown', e => {
   if(e.target.closest('#fabStamp')) return;                    /* 찍기 버튼은 그대로 둔다 */
-  const ta = e.target.closest('textarea');
+  const ta = e.target.closest('textarea,.bn-body');
   stampTarget = stampable(ta) ? ta : null;
   stampReleased = !stampTarget;                                /* 글칸 밖을 눌렀다는 표시 */
   setTimeout(refreshStampBtn, 0);
@@ -6487,6 +6490,7 @@ function stampText(d){
 }
 function insertStampInto(el, text){
   if(!stampable(el)) return false;
+  if(el.matches('.bn-body'))return Meeting.stamp(el,text);
   const s = el.selectionStart ?? el.value.length;
   const e = el.selectionEnd   ?? s;
   const before = el.value.slice(0, s), after = el.value.slice(e);
@@ -7644,10 +7648,12 @@ async function loadInbox(){
     v = snap.exists()? snap.val() : [];
     got = true;
   }catch(e){}
+  if(local?.slots)DiaryDays.restore(local.slots);
   if(got && pending){
     let serverTs = 0;
     try{ const t = await db.ref(`diaries/${USER.uid}/inboxTs`).get(); serverTs = t.exists()? t.val() : 0; }catch(e){}
     if(localTs > serverTs){ v = localData; syncPending(); }
+    else if(local?.slots)syncPending();
     else { try{ await idbDel(inboxKey()); await removePending('inbox'); }catch(e){} }
   }
   inboxReady=got||pending;
@@ -7668,15 +7674,20 @@ async function saveInbox(){
   inboxDirty = false;
   const clean = JSON.parse(JSON.stringify(inbox, (k,v)=> k==='open'? undefined : v));
   const ts = Date.now();
+  const slots=DiaryDays.pending('inbox');
   inboxWriteInFlight = true;
   try{
-    if(clean.length) await db.ref(`diaries/${USER.uid}/inbox`).set(clean);
-    else await db.ref(`diaries/${USER.uid}/inbox`).remove();
-    await db.ref(`diaries/${USER.uid}/inboxTs`).set(ts);
+    if(Object.keys(slots).length)await DiaryDays.write('inbox',slots,clean,ts);
+    else{
+      if(clean.length) await db.ref(`diaries/${USER.uid}/inbox`).set(clean);
+      else await db.ref(`diaries/${USER.uid}/inbox`).remove();
+      await db.ref(`diaries/${USER.uid}/inboxTs`).set(ts);
+    }
     try{ await idbDel(inboxKey()); await removePending('inbox'); }catch(e){}
     return true;
   }catch(e){
-    try{ await idbSet(inboxKey(), {__ts: ts, data: clean}); await addPending('inbox'); }catch(e2){}
+    if(Object.keys(slots).length)toast('기타 업무와 지난 일정의 서버 저장을 다시 시도합니다.');
+    try{ await idbSet(inboxKey(), {__ts: ts, data: clean, slots}); await addPending('inbox'); }catch(e2){}
     return false;
   }finally{
     inboxWriteInFlight = false;
@@ -7686,7 +7697,9 @@ let inboxOpen = false;
 try{ inboxOpen = localStorage.getItem('inboxOpen')!=='0'; }catch(e){}
 function renderInbox(){
   window.Desk?.schedule();
-  const list = prioMode ? inbox.filter(t => t.offPrio && !t.done) : inbox;
+  if(DiaryDays.render('inbox',inboxOpen))return;
+  const dated=DiaryDays.items('inbox');
+  const list = prioMode ? dated.filter(t => t.offPrio && !t.done) : dated;
   /* 📌 오늘만에서는 이 칸을 통째로 감춘다 — 오늘 것은 이미 위 목록에 올라가 있고,
      여기 남겨 두면 '확인만 하는 창'에 편집 거리가 다시 붙는다(화살표를 없앤 것과 같은 뜻). */
   const hide = prioMode && (prioTodayOnly || !list.length);
@@ -7720,7 +7733,7 @@ $('inboxAddBtn').onclick = () => {
   if(!inboxReady)return toast('기타 업무함을 불러온 뒤 다시 시도해 주세요.');
   inboxOpen = true;
   const tid = uid8();
-  inbox.push({...newTask(), id:tid});
+  inbox.push({...newTask(), id:tid, due:curDate>todayStr()?curDate:''});
   markInbox(); renderInbox();
   const inp = document.querySelector(`#inboxList .task[data-tid="${tid}"] .task-text`);
   if(inp){ inp.scrollIntoView({behavior:'smooth', block:'center'}); inp.focus(); }
@@ -7771,6 +7784,7 @@ async function completeBoxTask(kind, t, idx, completionMeta=null){
     return false;
   }
 
+  DiaryDays.captureActivity(t);
   const arr = B.arr();
   let liveIdx = arr.indexOf(t);
   if(liveIdx < 0 && t.id) liveIdx = arr.findIndex(x => x && x.id === t.id);
@@ -8242,10 +8256,10 @@ function flashHit(el, q, box){
   void mark.offsetWidth;                      /* 애니메이션 다시 걸기 */
   mark.classList.add('jump-hit');
   setTimeout(() => mark.classList.remove('jump-hit'), 2600);
-  if(!q || !('value' in el)) return;
-  const i = String(el.value).toLowerCase().indexOf(q.toLowerCase());
+  if(!q || (!('value' in el)&&!el.matches('.bn-body'))) return;
+  const i = String(el.value??el.innerText).toLowerCase().indexOf(q.toLowerCase());
   if(i < 0) return;
-  const lineNo = String(el.value).slice(0, i).split('\n').length - 1;
+  const lineNo = String(el.value??el.innerText).slice(0, i).split('\n').length - 1;
   const lh = parseFloat(getComputedStyle(el).lineHeight) || 28;
   if(el.scrollHeight > el.clientHeight + 4){                 /* 상자 안에서 스크롤되는 경우 */
     el.scrollTop = Math.max(0, lineNo * lh - el.clientHeight / 2);
@@ -8283,7 +8297,7 @@ function buildReport(){
     if(n.body.trim()) out += `\n${n.body.trim().replace(/^/gm,'  ')}`;
   });
   if(privPrint){
-    const ps = priv.filter(t=>t.text.trim());
+    const ps = DiaryDays.items('priv').filter(t=>t.text.trim());
     if(ps.length){
       out += `\n\n🏠 개인 용무`;
       ps.forEach(t => {
@@ -8331,31 +8345,25 @@ function renderNotes(){
         <label>참석자</label><input data-k="who" value="${esc(n.meta.who)}" placeholder="센터장님 외 5명" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
         <label>안건</label><input data-k="agenda" value="${esc(n.meta.agenda)}" placeholder="① 하반기 계획  ② 예산" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
       </div>
-      <div class="ap-head" style="margin-bottom:6px">
+      <div class="ap-head bn-tools" role="group" aria-label="회의록 서식">
         <span class="ap-title">✏ 서식</span>
         <button class="mini-btn bn-t" data-k="num" title="번호 목록">1.</button>
         <button class="mini-btn bn-t" data-k="circ" title="원문자 목록">①</button>
         <button class="mini-btn bn-t" data-k="dot" title="점 목록">•</button>
         <button class="mini-btn bn-t" data-k="ind" title="들여쓴 항목">└</button>
       </div>
-      <textarea class="bn-body" placeholder="회의 내용, 논의 사항, 결정 사항, 후속 조치(To-Do)를 기록하세요&#10;· 1. ① • 버튼으로 목록을 시작하면, 엔터를 칠 때 다음 번호가 자동으로 이어져요">${esc(n.body)}</textarea>
-      <div class="ap-head">
+      <div class="bn-body" contenteditable="true" role="textbox" aria-label="회의록 본문" aria-multiline="true" data-placeholder="회의 내용과 결정 사항을 기록해 보세요"></div>
+      <div class="file-grid bn-files"></div>
+      <div class="ap-head bn-foot">
         <span class="ap-title">📎 첨부 (${n.files.length})</span>
         <button class="mini-btn bn-img">🖼 사진</button>
         <button class="mini-btn bn-aud">🎵 녹음파일</button>
         <button class="mini-btn bn-rec rec-btn">🎙 녹음</button>
-      </div>
-      <div class="file-grid bn-files"></div>`;
+      </div>`;
     el.querySelector('.bn-title').addEventListener('input', e => { n.title = e.target.value; markDirty(); });
     el.querySelector('.bn-ov').onclick = () => { n._ov = !(metaFilled||n._ov); renderNotes(); };
     el.querySelectorAll('.bn-meta input').forEach(inp =>
       inp.addEventListener('input', () => { n.meta[inp.dataset.k] = inp.value; markDirty(); }));
-    const ta = el.querySelector('.bn-body');
-    ta.addEventListener('input', () => { n.body = ta.value; markDirty(); grow(ta, 112); });
-    ta.addEventListener('keydown', outlineKeydown);
-    ta.addEventListener('focus', () => grow(ta, 112));
-    ta.addEventListener('click', () => grow(ta, 112));
-    el.querySelectorAll('.bn-t').forEach(b => b.onclick = () => insertOutline(ta, b.dataset.k));
     el.querySelector('.bn-head .del').onclick = async () => {
       const hasStuff = n.title.trim() || n.body.trim() || n.files.length;
       if(hasStuff && !(await askConfirm(`'${n.title.trim()||'메모장'}'을(를) 통째로 삭제할까요?`,
@@ -8368,7 +8376,7 @@ function renderNotes(){
     renderFiles(el.querySelector('.bn-files'), n.files, {save:markDirty, rerender:renderAll});
     window.Desk?.follow(el,n);
     box.appendChild(el);
-    grow(ta, 112);                                   // 열자마자 내용 길이만큼 펼침
+    Meeting.mount(el,n);
   });
 }
 $('noteTopBtn').onclick = () => {
@@ -8537,8 +8545,8 @@ function prioRuleCompare(x, y){
 function applyPrioRule(){
   const all = [];
   day.cats.forEach(c => c.tasks.forEach(t => { if(!t.done && t.text.trim()) all.push({c,t}); }));
-  inbox.forEach(t => { if(!t.done && !t.offPrio && t.text.trim()) all.push({c:null, t, box:'inbox'}); });
-  priv.forEach(t => { if(!t.done && !t.offPrio && t.text.trim()) all.push({c:null, t, box:'priv'}); });
+  if(curDate>=todayStr()) DiaryDays.items('inbox').forEach(t => { if(!t.done && !t.offPrio && t.text.trim()) all.push({c:null, t, box:'inbox'}); });
+  if(curDate>=todayStr()) DiaryDays.items('priv').forEach(t => { if(!t.done && !t.offPrio && t.text.trim()) all.push({c:null, t, box:'priv'}); });
   all.sort(prioRuleCompare);
   day.prioOrder = all.map(x => x.t.id);
   return all.length;
@@ -8546,8 +8554,8 @@ function applyPrioRule(){
 function prioItems(){
   const all = [];
   day.cats.forEach(c => c.tasks.forEach(t => { if(!t.done && t.text.trim()) all.push({c,t}); }));
-  inbox.forEach(t => { if(!t.done && !t.offPrio && t.text.trim()) all.push({c:null, t, box:'inbox'}); });
-  priv.forEach(t => { if(!t.done && !t.offPrio && t.text.trim()) all.push({c:null, t, box:'priv'}); });
+  if(curDate>=todayStr()) DiaryDays.items('inbox').forEach(t => { if(!t.done && !t.offPrio && t.text.trim()) all.push({c:null, t, box:'inbox'}); });
+  if(curDate>=todayStr()) DiaryDays.items('priv').forEach(t => { if(!t.done && !t.offPrio && t.text.trim()) all.push({c:null, t, box:'priv'}); });
   /* 저장해 둔 순서를 그대로 따른다 — ▲▼로 손수 옮긴 결과가 유지되어야 하므로
      여기서는 다시 정렬하지 않는다. 아직 순서에 없는(새로 생긴) 업무만 규칙으로 자리를 잡아
      맨 뒤에 붙인다. 규칙 자체는 '미완료 가져오기'에서 한 번 적용된다. */
@@ -8576,8 +8584,8 @@ function renderPrio(){
        우선순위에서 내려 둔(offPrio) 기타업무·개인용무도 오늘 것이면 함께 올린다.
        아래 보관함 두 칸은 어차피 감추므로, 여기서 빼면 오늘 할 일이 통째로 안 보인다. */
     const off = [];
-    (inbox||[]).forEach(t => { if(!t.done && t.offPrio && (t.text||'').trim()) off.push({c:null, t, box:'inbox'}); });
-    (priv ||[]).forEach(t => { if(!t.done && t.offPrio && (t.text||'').trim()) off.push({c:null, t, box:'priv'}); });
+    if(curDate>=todayStr()) DiaryDays.items('inbox').forEach(t => { if(!t.done && t.offPrio && (t.text||'').trim()) off.push({c:null, t, box:'inbox'}); });
+    if(curDate>=todayStr()) DiaryDays.items('priv').forEach(t => { if(!t.done && t.offPrio && (t.text||'').trim()) off.push({c:null, t, box:'priv'}); });
     off.forEach((it, k) => pool.push({...it, idx: items.length + k}));
   }
   const shown = pool.filter(it => !prioTodayOnly || (it.t.plus?.route!=='closed'&&prioIsToday(it.t, {inbox:!!it.box})));
@@ -9723,46 +9731,6 @@ $('diaryClose').onclick = async () => {
   else armLock();                                   // 일기 화면을 완전히 벗어남 → 1분 뒤 자동 잠금
 };
 
-/* ═══════════════ 회의록 개요(목차) 서식: 자동 번호 이어쓰기 ═══════════════ */
-const CIRC = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮';
-function outlineKeydown(e){
-  if(e.key !== 'Enter' || e.isComposing) return;
-  const ta = e.target, v = ta.value, pos = ta.selectionStart;
-  const ls = v.lastIndexOf('\n', pos-1) + 1;
-  const line = v.slice(ls, pos);
-  let m, next = null;
-  if(m = line.match(/^(\s*)(\d+)\.\s/)) next = m[1] + (+m[2]+1) + '. ';
-  else if(m = line.match(/^(\s*)([①-⑮])\s/)){ const i = CIRC.indexOf(m[2]); next = m[1] + (CIRC[i+1]||CIRC[i]) + ' '; }
-  else if(m = line.match(/^(\s*)([•\-])\s/)) next = m[1] + m[2] + ' ';
-  if(next === null) return;
-  e.preventDefault();
-  if(!line.slice(m[0].length).trim()){          // 내용 없는 항목에서 엔터 → 목록 종료
-    ta.value = v.slice(0, ls) + v.slice(pos);
-    ta.selectionStart = ta.selectionEnd = ls;
-  }else{
-    ta.value = v.slice(0, pos) + '\n' + next + v.slice(pos);
-    ta.selectionStart = ta.selectionEnd = pos + 1 + next.length;
-  }
-  ta.dispatchEvent(new Event('input'));
-}
-function insertOutline(ta, kind){
-  const v = ta.value, pos = ta.selectionStart ?? v.length;
-  const ls = v.lastIndexOf('\n', pos-1) + 1;
-  let prefix = '• ';
-  if(kind === 'num'){
-    const above = v.slice(0, ls).split('\n').reverse().find(l => /^\s*\d+\.\s/.test(l));
-    prefix = above ? (+above.match(/^\s*(\d+)\./)[1] + 1) + '. ' : '1. ';
-  }else if(kind === 'circ'){
-    const above = v.slice(0, ls).split('\n').reverse().find(l => /^\s*[①-⑮]\s/.test(l));
-    const i = above ? CIRC.indexOf(above.trim()[0]) + 1 : 0;
-    prefix = (CIRC[i] || CIRC[14]) + ' ';
-  }else if(kind === 'ind') prefix = '　- ';
-  ta.value = v.slice(0, ls) + prefix + v.slice(ls);
-  ta.focus();
-  ta.selectionStart = ta.selectionEnd = pos + prefix.length;
-  ta.dispatchEvent(new Event('input'));
-}
-
 /* ═══════════════ 📴 오프라인 저장 · 자동 동기화 (IndexedDB) ═══════════════ */
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')), ms))]);
 let _idb = null, _syncing = false;
@@ -9962,7 +9930,10 @@ async function syncPending(){
             const data = w.data!==undefined? w.data : w;
             let serverTs = 0;
             try{ const t = await db.ref(`diaries/${USER.uid}/privTs`).get(); serverTs = t.exists()? t.val() : 0; }catch(e){}
-            if(ts >= serverTs){
+            if(w.slots)DiaryDays.restore(w.slots);
+            const slots=DiaryDays.pending('priv');
+            if(Object.keys(slots).length)await DiaryDays.write('priv',slots,ts>=serverTs?data:undefined,ts);
+            else if(ts >= serverTs){
               if(data && data.length) await db.ref(`diaries/${USER.uid}/priv`).set(data);
               else await db.ref(`diaries/${USER.uid}/priv`).remove();
               await db.ref(`diaries/${USER.uid}/privTs`).set(ts);
@@ -9976,7 +9947,10 @@ async function syncPending(){
             const data = w.data!==undefined? w.data : w;
             let serverTs = 0;
             try{ const t = await db.ref(`diaries/${USER.uid}/inboxTs`).get(); serverTs = t.exists()? t.val() : 0; }catch(e){}
-            if(ts >= serverTs){
+            if(w.slots)DiaryDays.restore(w.slots);
+            const slots=DiaryDays.pending('inbox');
+            if(Object.keys(slots).length)await DiaryDays.write('inbox',slots,ts>=serverTs?data:undefined,ts);
+            else if(ts >= serverTs){
               if(data && data.length) await db.ref(`diaries/${USER.uid}/inbox`).set(data);
               else await db.ref(`diaries/${USER.uid}/inbox`).remove();
               await db.ref(`diaries/${USER.uid}/inboxTs`).set(ts);
@@ -10438,6 +10412,7 @@ function clearStaleTimes(arr){
       n++;
     }
     if(!DiaryCore.pastExecution(t,today)||t.gcalId||t.plus?.calAttempt?.id||window.DiaryLinks?.has(t))continue;
+    DiaryDays.remember(t);
     t.due=t.time=t.timeDay='';
     if(t.plus)delete t.plus.unpacked;
     n++;
@@ -10456,10 +10431,12 @@ async function loadPriv(){
     v = snap.exists()? snap.val() : [];
     got = true;
   }catch(e){}
+  if(local?.slots)DiaryDays.restore(local.slots);
   if(got && pending){
     let serverTs = 0;
     try{ const t = await db.ref(`diaries/${USER.uid}/privTs`).get(); serverTs = t.exists()? t.val() : 0; }catch(e){}
     if(localTs > serverTs){ v = localData; syncPending(); }
+    else if(local?.slots)syncPending();
     else { try{ await idbDel(privKey()); await removePending('priv'); }catch(e){} }
   }
   privReady=got||pending;
@@ -10476,15 +10453,20 @@ async function savePriv(){
   privDirty = false;
   const clean = JSON.parse(JSON.stringify(priv, (k,v)=> k==='open'? undefined : v));
   const ts = Date.now();
+  const slots=DiaryDays.pending('priv');
   privWriteInFlight = true;
   try{
-    if(clean.length) await db.ref(`diaries/${USER.uid}/priv`).set(clean);
-    else await db.ref(`diaries/${USER.uid}/priv`).remove();
-    await db.ref(`diaries/${USER.uid}/privTs`).set(ts);
+    if(Object.keys(slots).length)await DiaryDays.write('priv',slots,clean,ts);
+    else{
+      if(clean.length) await db.ref(`diaries/${USER.uid}/priv`).set(clean);
+      else await db.ref(`diaries/${USER.uid}/priv`).remove();
+      await db.ref(`diaries/${USER.uid}/privTs`).set(ts);
+    }
     try{ await idbDel(privKey()); await removePending('priv'); }catch(e){}
     return true;
   }catch(e){
-    try{ await idbSet(privKey(), {__ts: ts, data: clean}); await addPending('priv'); }catch(e2){}
+    if(Object.keys(slots).length)toast('개인 용무와 지난 일정의 서버 저장을 다시 시도합니다.');
+    try{ await idbSet(privKey(), {__ts: ts, data: clean, slots}); await addPending('priv'); }catch(e2){}
     return false;
   }finally{
     privWriteInFlight = false;
@@ -10492,7 +10474,9 @@ async function savePriv(){
 }
 function renderPriv(){
   window.Desk?.schedule();
-  const list = prioMode ? priv.filter(t => t.offPrio && !t.done) : priv;
+  if(DiaryDays.render('priv',privOpen))return;
+  const dated=DiaryDays.items('priv');
+  const list = prioMode ? dated.filter(t => t.offPrio && !t.done) : dated;
   const hide = prioMode && (prioTodayOnly || !list.length);   /* 📌 오늘만에서는 감춘다 */
   $('privHead').classList.toggle('hidden', hide);
   $('privWrap').classList.toggle('hidden', hide || (!prioMode && !privOpen));
@@ -10540,7 +10524,7 @@ $('privAddBtn').onclick = () => {
   if(!privReady)return toast('개인 용무함을 불러온 뒤 다시 시도해 주세요.');
   privOpen = true;
   const tid = uid8();
-  priv.push({...newTask(), id:tid});
+  priv.push({...newTask(), id:tid, due:curDate>todayStr()?curDate:''});
   markPriv(); renderPriv();
   const inp = document.querySelector(`#privList .task[data-tid="${tid}"] .task-text`);
   if(inp){ inp.scrollIntoView({behavior:'smooth', block:'center'}); inp.focus(); }
@@ -10621,7 +10605,7 @@ let inboxCb = null, privCb = null, goalCb = null;
 
 function isEditing(){
   const a = document.activeElement;
-  return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA');
+  return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable);
 }
 function detachAll(){
   if(dayRefListening && dayCb){ dayRefListening.off('value', dayCb); }
@@ -10864,7 +10848,7 @@ async function clearLegacyScheduleCache(ds){
 /* 시간표에 그릴 수 있는 유일한 데이터: Diary에 현재 저장돼 있는 업무의 실행시간.
    - 날짜별 일지: due가 있으면 due, 없으면 그 일지 날짜
    - 기타업무/개인용무: due 또는 timeDay
-   - Google Calendar에만 존재하는 일정은 의도적으로 포함하지 않는다. */
+   - 과거에는 Diary에서 등록한 것으로 식별된 Google 계획도 읽기 전용으로 표시한다. */
 function diaryScheduleRows(){
   const rows = [];
   const seen = new Set();
@@ -10894,7 +10878,7 @@ function diaryScheduleRows(){
       cat:cat||null,
       /* 완료한 일은 ✔ 를 앞에 붙여 한눈에 구분되게 한다.
          묶음 이름은 아래 줄에 따로 나오므로 [카테고리] 표식은 붙이지 않는다. */
-      title:(t.done ? '✔ ' : '') + String(t.text||'').trim(),
+      title:(t.google?'[Google 계획] ':'') + (t.done ? '✔ ' : '') + String(t.text||'').trim(),
       done:!!t.done,
       color:cat ? catColor(cat) : (isPriv ? PRIV_COLOR : '#B08A5A'),
       catName:cat ? String(cat.name||'').trim() : (isPriv ? '개인용무' : '기타업무'),
@@ -10912,8 +10896,8 @@ function diaryScheduleRows(){
   }
 
   /* 날짜 비종속 보관함은 실행일을 taskRunDate()로 걸러 현재 날짜 것만 표시한다. */
-  for(const t of (inbox||[])) push(t, null, 'inbox');
-  for(const t of (priv||[]))  push(t, null, 'priv');
+  for(const t of DiaryDays.items('inbox')) push(t, null, 'inbox');
+  for(const t of DiaryDays.items('priv')) push(t, null, 'priv');
 
   return rows.sort((a,b)=> a.st - b.st);
 }
@@ -11096,6 +11080,7 @@ function renderSchedule(_events, _cachedTs){
 }
 
 function openTaskFromTimeline(t){
+  if(t.historical)return toast(t.text+' · '+DiaryDays.details(t));
   window.Desk?.showList();
   closeSchedDrawer();
   switchTab('today');
@@ -13164,9 +13149,9 @@ function ovAddGoal(){
   if(el){ el.scrollIntoView({behavior:'smooth', block:'center'}); el.focus(); }
 }
 </script>
-<script src="./diary-desk.js?v=20261231.1"></script>
-<script src="./diary-links.js?v=20261231.1"></script>
-<script src="./diary-pocket.js?v=20261231.1"></script>
-<script src="./diary-paper.js?v=20261231.1"></script>
+<script src="./diary-desk.js?v=20261231.2"></script>
+<script src="./diary-links.js?v=20261231.2"></script>
+<script src="./diary-pocket.js?v=20261231.2"></script>
+<script src="./diary-paper.js?v=20261231.2"></script>
 </body>
 </html>

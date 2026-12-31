@@ -25,7 +25,7 @@ const data = {},
       return {
         get: async () => {
           calls.push('get ' + path);
-          const v = /taskDrawers\/(trash|saved)$|\/undo(?:Idx)?\/[^/]+$/.test(path)
+          const v = /boxDays\/[^/]+$|taskDrawers\/(trash|saved)$|\/undo(?:Idx)?\/[^/]+$/.test(path)
             ? Object.fromEntries(
                 Object.entries(data)
                   .filter(([k, x]) => k.startsWith(path + '/') && x)
@@ -317,6 +317,8 @@ async function view(v) {
   const newItem = [...d.querySelectorAll('#bigNotes button')].find((n) =>
     n.textContent.includes('후속 업무'),
   );
+  assert(newItem.closest('.bn-foot'));
+  assert(d.querySelector('.bn-tools [data-cmd=bold]'));
   newItem.click();
   el('dx-name').value = '후속';
   el('dx-cat').value = 'c';
@@ -1255,6 +1257,84 @@ async function view(v) {
   console.log(
     'OK past slots, date-only tasks, carry copies, no Google writes, future moves and offline retries',
   );
+  {
+    const path = root + 'boxDays/' + prior + '/';
+    assert.equal(data[path + 'priv-prior-linked'].time, '12:15');
+    assert.equal(data[path + 'priv-prior-linked'].eventId, 'yesterday');
+    assert(!data[path + 'inbox-moved-on-google']);
+    const unlinked = Object.assign(addFixture('inbox', 'prior-local'), {
+      due: prior,
+      timeDay: prior,
+      time: '08:35',
+      plus: {
+        log: [
+          { date: prior, id: 'a', ms: 1800000, type: 'pause' },
+          { date: ds, id: 'b', ms: 1000, type: 'pause' },
+        ],
+      },
+    });
+    run('clearStaleTimes(inbox); markInbox()');
+    assert.equal(unlinked.time, '');
+    fail = root.slice(0, -1);
+    assert.equal(await w.saveInbox(), false);
+    assert(!data[path + 'inbox-prior-local']);
+    assert(Object.keys(w.DiaryDays.pending('inbox')).length);
+    fail = '';
+    run('markInbox()');
+    assert(await w.saveInbox());
+    assert.equal(Object.keys(w.DiaryDays.pending('inbox')).length, 0);
+    assert.equal(data[path + 'inbox-prior-local'].time, '08:35');
+    assert.equal(data[path + 'inbox-prior-local'].plus.log.length, 1);
+    assert(!data[path + 'inbox-prior-local'].files);
+    unlinked.due = ds;
+    unlinked.time = '12:55';
+    unlinked.timeDay = ds;
+    unlinked.text = '다시 예약';
+    run('markInbox()');
+    const legacy = Object.assign(addFixture('priv', 'old-calendar'), { due: '', timeDay: '', time: '' });
+    events.set('legacy', {
+      id: 'legacy',
+      title: '[개인용무] old-calendar',
+      start: prior + 'T13:20:00',
+      end: prior + 'T14:10:00',
+    });
+    events.set('cancelled', {
+      id: 'cancelled',
+      title: '[개인용무] cancelled',
+      status: 'cancelled',
+      start: prior + 'T12:00:00',
+      end: prior + 'T12:15:00',
+    });
+    await w.loadDay(prior);
+    await wait();
+    const past = w.DiaryDays.items('priv'),
+      item = w.DiaryDays.items('inbox').find((x) => x.id === unlinked.id);
+    assert.equal(item.time, '08:35');
+    assert.equal(item.text, 'prior-local');
+    assert.match(w.DiaryDays.details(item), /30분/);
+    assert.equal(past.find((x) => x.id === pastLinked.id).time, '12:15');
+    assert(past.every((t) => !t.gcalId && t.historical));
+    assert.equal(past.find((x) => x.id === legacy.id).time, '13:20');
+    assert(!past.some((t) => t.text === 'cancelled'));
+    assert.equal(legacy.time, '');
+    assert(!el('privList').querySelector('input'));
+    run('schedDate=curDate');
+    assert(w.diaryScheduleRows().some((x) => x.ref.id === legacy.id && x.dur === 50));
+    await w.loadDay(w.DiaryCore.shift(prior, -1));
+    await wait();
+    assert(!w.Desk.live(true).some((x) => [legacy.id, pastLinked.id, unlinked.id].includes(x.t.id)));
+    assert(!el('privList').textContent.includes('prior-linked'));
+    await w.loadDay(ds);
+    assert.equal(unlinked.time, '12:55');
+    assert.deepEqual([posts.length, changes.length], oldWrites);
+    const note = w.normalize({
+      notes: [{ body: '<태그> 선택', marks: [{ a: 5, end: 7, b: true, fg: '#b64250', bg: 'url(evil)' }] }],
+    }).notes[0];
+    assert.equal(w.Meeting.html(note), '&lt;태그&gt; <span style="color:#b64250"><b>선택</b></span>');
+    console.log(
+      'OK dated boxes, independent plans, legacy Google fallback, history isolation and safe note marks',
+    );
+  }
   await auth.cb(null);
   assert(el('desk').hidden);
   assert.equal(errors.length, 0);

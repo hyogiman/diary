@@ -2719,3 +2719,45 @@ body:is(
   overflow-wrap: anywhere;
   word-break: keep-all;
 }
+
+/* 날짜가 지난 공용 업무와 회의록 */
+.slot-entry {
+  padding: 10px 14px;
+  margin: 6px 0;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.slot-entry div { white-space: pre-wrap; font-size: .88em; line-height: 1.65; }
+.bn-body[contenteditable] { white-space: pre-wrap; overflow-wrap: anywhere; resize: none; cursor: text; }
+.bn-body[contenteditable]:focus { outline: none; box-shadow: inset 0 -2px var(--accent); }
+.bn-body[contenteditable]:empty:before { content: attr(data-placeholder); opacity: .55; pointer-events: none; }
+.bn-body b, .bn-body strong, .memo-a4 b { font-weight: 800; }
+.bn-foot, .bn-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.bn-foot { margin-top: 6px; }
+.bn-foot .bn-follow { margin-left: auto; color: var(--accent-deep); background: var(--tape,var(--surface)); }
+.bn-tools { margin: 10px 0; row-gap: 7px; }
+.bn-tools .mini-btn { padding: 5px 8px; min-width: 32px; min-height: 32px; text-align: center; }
+.bn-tools [data-cmd=bold] { font-weight: 900; }
+.bn-tools [data-cmd=italic] { font-style: italic; }
+.bn-tools [data-cmd=underline] { text-decoration: underline; }
+.bn-tools [data-cmd=strikeThrough] { text-decoration: line-through; }
+.bn-tools [aria-pressed=true] { background: var(--accent-deep); color: white; }
+.bn-tools details { position: relative; }
+.bn-tools summary { cursor: pointer; list-style: none; }
+.bn-tools summary::-webkit-details-marker { display: none; }
+.bn-tools details > div {
+  position: absolute; z-index: 12; top: calc(100% + 5px); right: 0;
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+  padding: 8px; background: var(--card); border: 1px solid var(--rule);
+  border-radius: 13px; box-shadow: 0 5px 14px #30244321;
+}
+.bn-tools details:first-of-type > div { grid-template-columns: repeat(2, 1fr); }
+.bn-tools [data-cmd=fontSize] { min-width: 50px; }
+@media (max-width: 620px) {
+  .bn-tools { gap: 4px; }
+  .bn-tools details { position: static; }
+  .bn-tools { position: relative; }
+  .bn-tools details > div { right: 5px; }
+}

@@ -196,11 +196,12 @@
       if (d !== ds) continue;
       const duration = Number(t.dur) || 60;
       if (t.time) {
-        if (t.gcalId) linked.add(t.gcalId);
+        if (t.gcalId || t.historyEventId) linked.add(t.gcalId || t.historyEventId);
         const x = mins(t.time);
         add(x, x + duration);
         if (x < a || x + duration > b) outside++;
-      } else if (!t.done && ['active', 'review'].includes(route(t, ds))) floating.push(duration);
+      } else if (!t.historical && !t.done && ['active', 'review'].includes(route(t, ds)))
+        floating.push(duration);
     }
     const dayStart = new Date(ds + 'T00:00:00').getTime();
     for (const e of events) {

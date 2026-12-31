@@ -122,8 +122,8 @@
   function live(all = false) {
     let rows = day.cats.flatMap((c) => c.tasks.map((t) => ({ t, c, life: !!c.priv, save: markDirty })));
     for (const [tasks, box, save] of [
-      [inbox, 'inbox', markInbox],
-      [priv, 'priv', markPriv],
+      [DiaryDays.items('inbox'), 'inbox', markInbox],
+      [DiaryDays.items('priv'), 'priv', markPriv],
     ])
       for (const t of tasks) rows.push({ t, box, life: box === 'priv', save });
     return rows
@@ -598,9 +598,21 @@
     box.dataset.sid = timer.sid;
     box.innerHTML = `<span>측정 중 · ${e(timer.label)}</span><b>${clock}</b>${btn('pause', '일시정지')}`;
   }
+  function timerTarget() {
+    const row = current(timer.key);
+    if (row && !row.t.historical) return row;
+    // Past rows are copies. Stop a running timer on its original task.
+    for (const [tasks, save] of [
+      [priv, markPriv],
+      [inbox, markInbox],
+    ]) {
+      const t = tasks.find((item) => key(item) === timer.key);
+      if (t) return { t, save };
+    }
+  }
   function pause(type = 'pause') {
     if (!timer) return true;
-    const task = current(timer.key);
+    const task = timerTarget();
     if (!task && dayReady && timer.date === curDate) {
       toast('측정한 업무를 찾지 못했습니다. 측정 표시를 눌러 정리해 주세요.');
       return false;
@@ -621,7 +633,12 @@
         start: timer.start,
         ms: Math.max(0, end - timer.start),
       });
+    if (curDate < todayStr()) DiaryDays.captureActivity(t, curDate);
     task.save();
+    if (curDate < todayStr()) {
+      renderInbox();
+      renderPriv();
+    }
     timer = null;
     set('running', null);
     tick();
@@ -702,7 +719,7 @@
     const badge = [
       groupKey && !['timed', 'review', 'replan'].includes(groupKey) && binLabel(groupKey),
       x.life ? p.project : cname(x),
-      st,
+      t.google ? 'Google 계획' : st,
       awaitingCalendar(x)
         ? 'Google 일정 확인 대기'
         : t.time
@@ -829,7 +846,8 @@
     let x = rows.find((r) => r.id === selected);
     const items = cal.filter(
       (ev) =>
-        (!window.DiaryLinks || DiaryLinks.valid(ev)) && !rows.some((x) => x.t.gcalId && x.t.gcalId === ev.id),
+        (!window.DiaryLinks || DiaryLinks.valid(ev)) &&
+        !rows.some((x) => (x.t.gcalId || x.t.historyEventId) === ev.id),
     );
     let side = (x ? taskAside(x) : '') + (!q ? capacityHtml(rows) : '');
     if (!q && items.length)
@@ -850,6 +868,7 @@
     return `<div class="dx-layout"><div class="dx-stack">${hero}${bodyHtml || (q ? empty('대기 중인 항목이 없어요.') : '')}</div><aside class="dx-stack">${side}</aside></div>`;
   }
   function taskAside(x) {
+    if (x.t.historical) return panel(x.t.text, '<pre>' + e(DiaryDays.details(x.t)) + '</pre>', 'dx-selected');
     const p = meta(x.t);
     const date = !awaitingCalendar(x) && (x.t.due || x.t.timeDay);
     const since = shift(curDate, -35);
@@ -952,21 +971,24 @@
     if (!on(14)) return;
     const b = document.createElement('button');
     b.className = 'mini-btn';
+    b.classList.add('bn-follow');
     b.textContent = '＋ 후속 업무';
     b.onclick = () => {
       const ta = el.querySelector('.bn-body');
-      add(false, n, ta.value.slice(ta.selectionStart, ta.selectionEnd).trim().slice(0, 400));
+      add(false, n, Meeting.selected(ta).trim().slice(0, 400));
     };
-    el.querySelector('.bn-body').before(b);
+    el.querySelector('.bn-foot').append(b);
     const links = live(true).filter((x) => x.t.plus?.meeting?.id === n.id);
     for (const x of links) {
       const a = b.cloneNode();
       a.textContent = (x.t.done ? '✓ ' : '') + x.t.text;
       a.onclick = () => edit(x);
-      b.before(a);
+      a.classList.remove('bn-follow');
+      el.querySelector('.bn-foot').before(a);
     }
   }
   function edit(x) {
+    if (x?.t.historical) return toast(DiaryDays.details(x.t));
     if (!x) return toast('현재 목록에 없는 업무입니다.');
     return original(curDate, x.t.id);
   }
@@ -1508,6 +1530,7 @@
   }
   async function dispatch(a, v, node) {
     const x = current(v);
+    if (x?.t.historical && ['start', 'edit', 'complete'].includes(a)) return;
     if (node.closest('#moreMenu') && (a === 'view' || a === 'mode')) window.scrollTo(0, 0);
     if (a === 'view') {
       if ($('todayView').classList.contains('hidden')) switchTab('today');
@@ -1527,6 +1550,7 @@
     if (a === 'rest') return $('fabRest').click();
     if (a === 'diary') return $('diaryBtn').click();
     if (a === 'calendar') {
+      if (curDate < todayStr()) DiaryDays.load(curDate);
       await DiaryLinks.check(true);
       return calendar(true);
     }
@@ -1546,7 +1570,7 @@
         await loadDay(timer.date);
         return;
       }
-      if (timer && !current(timer.key)) {
+      if (timer && !timerTarget()) {
         if (await askConfirm('측정하던 업무가 현재 목록에 없습니다. 타이머만 종료할까요?')) {
           timer = null;
           set('running', null);

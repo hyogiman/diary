@@ -228,6 +228,8 @@
               )
                 continue;
               if (expiredBox(x) && (pastEvent || !r)) {
+                if (r || !x.gcalId) DiaryDays.remember(x, r);
+                else DiaryDays.captureActivity(x);
                 detach(x);
                 delete x.plus.unpacked;
                 changed(x);
@@ -576,6 +578,7 @@
     same,
     detach,
     listed,
+    timing,
     has: (t) => jobs.has(taskLine(t)),
     valid: (e) => !removed.has(e.id) && e.status !== 'cancelled',
     send: (t, c, fn, explicit = false) => queue(t, () => write(t, c, fn, explicit), explicit && !t.gcalId),
