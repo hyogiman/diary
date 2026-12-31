@@ -145,20 +145,31 @@
     cancelCalendarSync(t.gcalId);
     changed(t);
   }
-  async function check(manual = false) {
+  // Only the two floating lists roll over. Never modify the original Google event.
+  const expiredBox = (t) => (priv.includes(t) || inbox.includes(t)) && DiaryCore.pastExecution(t, todayStr());
+  const linkedId = (t) => t.gcalId || (expiredBox(t) && t.plus?.calAttempt?.id);
+  async function check(manual = false, expiredOnly = false) {
     if (!USER || !dayReady || window.Pocket?.busy) return;
     const ds = curDate,
       user = USER,
       gen = epoch;
     if (checking?.ds === ds) return checking.promise;
-    if (!manual && Date.now() - last < 45000 && checking?.date === ds) return;
+    if (
+      !manual &&
+      !expiredOnly &&
+      Date.now() - last < 45000 &&
+      checking?.date === ds &&
+      ![...inbox, ...priv].some((t) => linkedId(t) && expiredBox(t))
+    )
+      return;
     const targets = all().filter((t) => {
-      if (!t.gcalId) return false;
+      if (expiredBox(t)) return !!linkedId(t);
+      if (!t.gcalId || expiredOnly) return false;
       const date = t.due || t.timeDay || ds;
       if (manual) return (!inbox.includes(t) && !priv.includes(t)) || date === ds;
       return date >= todayStr() && (date === ds || (ds === todayStr() && !t.done));
     });
-    const groups = [...new Set(targets.map((t) => t.gcalId))];
+    const groups = [...new Set(targets.map(linkedId))];
     const ok = () => USER === user && ds === curDate && gen === epoch && dayReady && !window.Pocket?.busy;
     if (!groups.length) {
       if (manual) toast('이 페이지에 연결된 Google 일정이 없어요');
@@ -167,33 +178,34 @@
     const run = async () => {
       let skipped = 0,
         cleared = 0,
+        expired = 0,
         moved = 0,
         n = 0,
         conflict = 0;
       const work = async () => {
         while (n < groups.length && ok()) {
           const id = groups[n++],
-            ts = targets.filter((t) => t.gcalId === id),
+            ts = targets.filter((t) => linkedId(t) === id),
             t = ts[0],
-            k = t ? key(t) : 'all';
+            k = t?.gcalId ? key(t) : t?.plus?.calAttempt?.key || 'all';
           if (
             !t ||
             jobs.has(taskLine(t)) ||
             calSyncQueue.has(id) ||
-            (!manual && Date.now() - (verified.get(id) || 0) < 60000)
+            (!manual && !expiredBox(t) && Date.now() - (verified.get(id) || 0) < 60000)
           ) {
             skipped++;
             continue;
           }
-          const prev = calSig(t),
+          const prev = new Map(ts.map((x) => [x, calSig(x)])),
             ticket = verified.get(id);
           try {
             const r = await direct(id, k, t.due || t.timeDay || ds);
             if (
               !ok() ||
               !taskStillLive(t) ||
-              t.gcalId !== id ||
-              prev !== calSig(t) ||
+              linkedId(t) !== id ||
+              prev.get(t) !== calSig(t) ||
               ticket !== verified.get(id) ||
               jobs.has(taskLine(t)) ||
               calSyncQueue.has(id) ||
@@ -203,16 +215,38 @@
               continue;
             }
             verified.set(id, Date.now());
-            if (!r) {
-              gone(id, k);
-              cleared++;
-              continue;
-            }
+            // A missing response or network failure never reaches this branch.
+            // Check the event ID first in case the user moved it forward in Google.
+            const pastEvent =
+              r && DiaryCore.pastExecution({ due: r.ds, time: r.time, dur: r.duration }, todayStr());
             for (const x of ts) {
-              if (!taskStillLive(x) || x.gcalId !== id || stamp(x) === r.sig) continue;
+              if (
+                !taskStillLive(x) ||
+                linkedId(x) !== id ||
+                prev.get(x) !== calSig(x) ||
+                jobs.has(taskLine(x))
+              )
+                continue;
+              if (expiredBox(x) && (pastEvent || !r)) {
+                detach(x);
+                delete x.plus.unpacked;
+                changed(x);
+                expired++;
+                continue;
+              }
+              if (!r) {
+                gone(id, k);
+                cleared++;
+                break;
+              }
+              if (stamp(x) === r.sig) continue;
               if (localChanged(x)) {
                 conflict++;
                 continue;
+              }
+              if (!x.gcalId) {
+                x.gcalId = id;
+                delete x.plus.calAttempt;
               }
               apply(x, r);
               moved++;
@@ -225,7 +259,7 @@
       await Promise.all([work(), work(), work()]);
       if (!ok()) return;
       let saved = true;
-      if (cleared || moved) {
+      if (cleared || moved || expired) {
         paint();
         saved = (await Promise.all([saveNowConfirmed(), saveInbox(), savePriv()])).every(Boolean);
       }
@@ -233,6 +267,7 @@
       let msg = [
         !saved ? '저장 확인 필요' : '',
         '연결 ' + groups.length + '건',
+        expired ? '지난 실행일 정리 ' + expired + '건' : '',
         cleared ? '삭제 반영 ' + cleared + '건' : '',
         moved ? '시간 변경 ' + moved + '건' : '',
         conflict ? '수정 대기 ' + conflict + '건' : '',
@@ -240,7 +275,7 @@
       ]
         .filter(Boolean)
         .join(' · ');
-      if (manual || cleared || moved) toast(msg);
+      if (manual || cleared || moved || expired) toast(msg);
       if (!$('schedDrawer').classList.contains('hidden')) $('schedState').textContent = msg;
     };
     const rec = (checking = { ds, promise: run() });
@@ -248,7 +283,7 @@
       await rec.promise;
     } finally {
       if (checking === rec) {
-        last = Date.now();
+        if (!expiredOnly) last = Date.now();
         checking = { date: ds };
       }
     }

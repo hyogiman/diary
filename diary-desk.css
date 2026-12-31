@@ -1035,24 +1035,19 @@ body.paper-ready :is(input[type='date'], input[type='time']):not(#datePick) {
 .dx-hero .dx-row.is-picked {
   padding-inline: 7px;
 }
-.dx-hero .dx-num {
-  font-family: inherit;
-  display: inline-grid;
-  place-items: center;
-  vertical-align: 2px;
-  width: 24px;
-  height: 24px;
-  line-height: 1;
-  font-size: 16px;
-  transform: rotate(-6deg);
-  background: var(--blush);
-  border: 1px solid var(--line);
-  color: var(--pencil);
+.dx-hero .dx-dot {
+  display: inline-block;
+  vertical-align: .12em;
+  width: .56em;
+  height: .56em;
+  background: var(--tape);
+  border: 1px solid var(--rule);
   border-radius: 48% 51% 46% 53%;
   margin-inline-end: 8px;
 }
+.dx-hero .is-picked .dx-dot { background: var(--accent); }
 .dx-hero .dx-title small {
-  padding-left: 32px;
+  padding-left: 21px;
   margin-top: 2px;
 }
 .dx-hero small.over {
@@ -1075,13 +1070,6 @@ body.paper-ready :is(input[type='date'], input[type='time']):not(#datePick) {
 @media (max-width: 640px) {
   .dx-hero h2 {
     margin-bottom: 14px;
-  }
-  .dx-hero .dx-num {
-    width: 20px;
-    height: 20px;
-    font-size: 14px;
-    vertical-align: 1px;
-    margin-right: 5px;
   }
   .dx-hero .dx-title small {
     padding-left: 0;

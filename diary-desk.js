@@ -108,10 +108,12 @@
   };
   const bins = {
     over: '기한 초과',
-    must: '우선 처리',
+    must: '오늘 마감',
+    planned: '오늘 실행',
+    replan: '일정 재확인',
     timed: '시간이 정해진 일',
     review: '다시 확인',
-    free: '여유가 있을 때',
+    free: '실행일 미정',
     park: '대기·보류',
     future: '예정',
     done: '완료',
@@ -685,24 +687,37 @@
     }
     schedule();
   }
-  function taskLineHtml(x, compact = false, rank = -1, label = '') {
+  function binLabel(k) {
+    if (curDate !== todayStr() && (k === 'must' || k === 'planned'))
+      return curDate.slice(5) + (k === 'must' ? ' 마감' : ' 실행');
+    return bins[k];
+  }
+  const awaitingCalendar = ({ box, t }) =>
+    box && (t.gcalId || t.plus?.calAttempt?.id) && K.pastExecution(t, todayStr());
+  function taskLineHtml(x, compact = false, groupKey = '') {
     const { t, id } = x,
       p = meta(t),
       due = t.deadline,
       st = p.route && p.route !== 'active' && !t.done ? routes[p.route] : statuses[t.status];
     const badge = [
-      label,
-      cname(x),
+      groupKey && !['timed', 'review', 'replan'].includes(groupKey) && binLabel(groupKey),
+      x.life ? p.project : cname(x),
       st,
-      t.time && (t.due && t.due !== curDate ? t.due.slice(5) + ' ' : '') + t.time,
-      due && '기한 ' + due.slice(5),
+      awaitingCalendar(x)
+        ? 'Google 일정 확인 대기'
+        : t.time
+          ? (t.due && t.due !== curDate ? t.due.slice(5) + ' ' : '') + t.time
+          : groupKey === 'replan'
+            ? '일정 재확인'
+            : '',
+      due && groupKey !== 'must' && '기한 ' + due.slice(5),
       p.review && '확인 ' + p.review.slice(5),
       p.urgent && '돌발',
-      p.next,
+      view === 'brief' && p.next,
     ]
       .filter(Boolean)
       .join(' · ');
-    return `<div class="dx-row ${selected === id ? 'is-picked' : ''}"><button class="dx-title" data-act="select" data-val="${e(id)}"><strong>${rank >= 0 ? '<span class="dx-num">' + (rank + 1) + '</span>' : ''}${e(t.text)}</strong><small class="${label === bins.over ? 'over' : ''}">${e(badge)}</small></button><div class="dx-actions">
+    return `<div class="dx-row ${selected === id ? 'is-picked' : ''}"><button class="dx-title" data-act="select" data-val="${e(id)}"><strong>${groupKey ? '<span class="dx-dot" aria-hidden="true"></span>' : ''}${e(t.text)}</strong><small class="${groupKey === 'over' ? 'over' : ''}">${e(badge)}</small></button><div class="dx-actions">
   ${!compact && !t.done && on(3) && curDate === todayStr() ? btn('start', timerLabel(t), id) : ''}
   </div></div>`;
   }
@@ -744,7 +759,9 @@
     const b = buckets(rows),
       q = view === 'queue',
       getRows = (k) => b.get(k) || [];
-    let ids = q ? ['review', 'park', 'future', 'closed'] : ['over', 'must', 'timed', 'review', 'free'];
+    let ids = q
+      ? ['review', 'park', 'future', 'closed']
+      : ['over', 'must', 'timed', 'planned', 'review', 'replan', 'free'];
     const top = ids
       .flatMap(getRows)
       .filter((x) => !['park', 'hold', 'reply', 'snooze'].includes(K.route(x.t, curDate)))
@@ -753,7 +770,7 @@
     const focus = now
       ? personal()
         ? '오늘의 작은 계획'
-        : '오늘 먼저 할 일'
+        : '오늘 할 일'
       : curDate < todayStr()
         ? '그날의 기록'
         : '미리 적어 둔 일';
@@ -761,14 +778,31 @@
     const hero = q
       ? hint('확인일이 되면 오늘 화면으로 돌아옵니다. 항목을 눌러 상태를 바꿀 수 있습니다.')
       : `<div class="dx-hero"><div class="dx-kicker"><span>${mark}</span> ${+curDate.slice(5, 7)}월 ${+curDate.slice(-2)}일 ${DOW[new Date(curDate + 'T12:00:00').getDay()]}요일</div><div class="paper-illust" aria-hidden="true">${DayDecor.sticker(day.decor?.stamp) || window.PaperPick?.drawing(now) || ''}</div><h2>${esc(day.decor?.caption || focus)}</h2>
-    ${top.map((x, i) => taskLineHtml(x, false, i, bins[ids.find((k) => getRows(k).includes(x))])).join('') || hint(!now ? '이날의 계획을 적어 둘 수 있어요.' : personal() ? '오늘은 어떤 하루를 보내고 싶으세요?' : '가장 먼저 하고 싶은 일부터 한 줄 적어 보세요.')}
+    ${
+      top
+        .map((x) =>
+          taskLineHtml(
+            x,
+            false,
+            ids.find((k) => getRows(k).includes(x)),
+          ),
+        )
+        .join('') ||
+      hint(
+        !now
+          ? '이날의 계획을 적어 둘 수 있어요.'
+          : personal()
+            ? '오늘은 어떤 하루를 보내고 싶으세요?'
+            : '가장 먼저 하고 싶은 일부터 한 줄 적어 보세요.',
+      )
+    }
     <div class="dx-actions">${btn('add', personal() ? '+ 개인 용무' : '+ 업무', '', 'strong') + (!personal() ? btn('carry', '미완료 가져오기') : btn('diary', '일기와 컨디션'))}</div></div>`;
     let bodyHtml = ids
       .map((k) => {
         const xs = getRows(k).filter((x) => q || !top.includes(x));
         return xs.length
           ? panel(
-              bins[k] + ' · ' + xs.length,
+              binLabel(k) + ' · ' + xs.length,
               xs.map((x) => taskLineHtml(x)).join(''),
               k === 'over' ? 'warn' : '',
             )
@@ -816,22 +850,17 @@
     return `<div class="dx-layout"><div class="dx-stack">${hero}${bodyHtml || (q ? empty('대기 중인 항목이 없어요.') : '')}</div><aside class="dx-stack">${side}</aside></div>`;
   }
   function taskAside(x) {
-    const p = meta(x.t),
-      logs = K.activity(x.t);
+    const p = meta(x.t);
+    const date = !awaitingCalendar(x) && (x.t.due || x.t.timeDay);
     const since = shift(curDate, -35);
     const pred = on(7) ? K.predict(x.t, historyRows(since, curDate), since, curDate) : null;
     return panel(
       x.t.text,
-      `${hint([cname(x), x.t.due ? '실행 ' + x.t.due : '날짜 미정', fmt(x.t.dur)].join(' · '))}
+      `${hint([date && '실행 ' + date, '계획 ' + fmt(x.t.dur)].filter(Boolean).join(' · '))}
    ${line('누적 측정', fmt(K.logs([x], '0000-01-01', '9999-12-31').minutes))}
    ${p.next ? line('다음 행동', p.next) : ''}
-   ${pred ? hint('최근 36일 유사 업무 ' + pred.n + '건의 측정 중앙값은 ' + fmt(pred.minutes) + '입니다.') : on(7) ? hint('유사한 완료 업무의 타이머 기록이 3건 이상이면 예상 시간을 표시합니다.') : ''}
-   ${x.t.note ? `<pre>${e(x.t.note)}</pre>` : ''}
-   ${logs
-     .filter((l) => l.note)
-     .slice(-4)
-     .map((l) => line(l.note, l.type === 'reference' ? '이전 진척' : l.date))
-     .join('')}
+   ${pred ? hint('최근 36일 유사 업무 ' + pred.n + '건의 측정 중앙값은 ' + fmt(pred.minutes) + '입니다.') : ''}
+   ${x.t.note ? `<pre aria-label="퀵메모">${e(x.t.note)}</pre>` : ''}
    <div class="dx-actions">${btn('edit', '업무 상세 · 완료', x.id, 'strong')}${on(5) ? btn('project', '프로젝트', x.pid) : ''}</div>`,
       'dx-selected',
     );
@@ -1316,7 +1345,7 @@
       start = phase === 'start',
       r = K.report(rows, curDate, curDate);
     const pick = (keys) => keys.flatMap((k) => b.get(k) || []);
-    const picks = pick(['over', 'review', 'must', 'timed', 'free'])
+    const picks = pick(['over', 'review', 'must', 'timed', 'planned', 'replan', 'free'])
       .filter((x) => ['active', 'review'].includes(K.route(x.t, curDate)))
       .slice(0, 3);
     const later = pick(['review', 'park']).filter((x) => meta(x.t).review || meta(x.t).next);
@@ -2130,6 +2159,8 @@
   setInterval(tick, 1000);
   window.Desk = {
     syncTabs,
+    idleHome: () =>
+      view === 'home' && !timer && !prefs.classic && !loading && modal.classList.contains('hidden'),
     prepareMore,
     show,
     original,

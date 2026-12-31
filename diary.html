@@ -1663,7 +1663,7 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
-<link rel="stylesheet" href="./diary-desk.css?v=20261230.7">
+<link rel="stylesheet" href="./diary-desk.css?v=20261231.1">
 </head>
 
 <body>
@@ -2396,8 +2396,8 @@ body[data-theme="plum"] #topbar{background:rgba(44,35,51,.92)}
 <div id="toast"></div>
 <input type="file" id="fileInput" class="hidden">
 
-<script src="./diary-core.js?v=20261230.7"></script>
-<script src="./diary-decor.js?v=20261230.7"></script>
+<script src="./diary-core.js?v=20261231.1"></script>
+<script src="./diary-decor.js?v=20261231.1"></script>
 <div id="deskModal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="deskTitle"><div class="dx-dialog"><header><h3 id="deskTitle"></h3><button id="deskClose" class="dx-btn">닫기</button></header><div id="deskBody"></div></div></div>
 <script>
 /* ═══════════════ ① Firebase 설정 — 본인 프로젝트 값으로 교체 ═══════════════ */
@@ -3183,12 +3183,16 @@ async function loadDay(dateStr, opts={}){
   dayBase = v ? JSON.parse(JSON.stringify(v)) : null;   /* 되돌리기 기준 */
   curTs = (v && v.updatedAt) || 0;
   dayReady = true;
+  if(!restored && dateStr===todayStr()){
+    if(clearStaleTimes(inbox))markInbox();
+    if(clearStaleTimes(priv))markPriv();
+  }
   for(const id of ['fabCat','noteTopBtn','diaryBtn','fabRest','schedOpen'])$(id).disabled=false;
   $('sheet').classList.remove('loading');
   renderDate(); renderSheet();
   window.Desk?.activate();
   attachDayListener(dateStr);
-  if(!restored) window.DiaryLinks?.check();
+  if(!restored)window.DiaryLinks?.check();
   if(!restored) offerDraft(dateStr, v);                         /* 못 보낸 초안이 남아 있으면 되살릴지 묻는다 */
 }
 /* 서버에서 받아 온 것보다 이 기기의 초안이 새로우면 되살릴지 묻는다.
@@ -4347,11 +4351,12 @@ function carryFromWorkDay(prev, stats){
          반대로 실행 날짜가 이미 지난 일정은 예전처럼 시간·캘린더 연결을 초기화한다. */
       const nt = normTask(t);
       const runDate = (nt.due || nt.timeDay || '').trim();
-      const keepSchedule = !!(nt.time || nt.gcalId) && !!runDate && runDate >= curDate;
+      const keepSchedule = !!runDate && runDate >= curDate;
       if(!keepSchedule&&(nt.gcalId||nt.plus?.calAttempt))DiaryLinks.detach(nt,false);
       target.tasks.push({...nt, id:uid8(), origin:(t.origin || t.id),
+        due: keepSchedule ? nt.due : '',
         time: keepSchedule ? nt.time : '',
-        timeDay: keepSchedule ? (nt.timeDay || runDate) : '',
+        timeDay: keepSchedule && nt.time ? runDate : '',
         gcalId: keepSchedule ? nt.gcalId : '',
         gcalCalendar: keepSchedule ? nt.gcalCalendar : '',
         gcalSig: keepSchedule ? nt.gcalSig : ''});
@@ -5066,18 +5071,34 @@ function bindDelayBtn(row, t, ctx){
 
 /* ── 전체를 다시 그리지 않고 모래시계만 갱신 ──
    업무명·퀵메모를 쓰는 도중에도 커서가 끊기지 않게, 버튼 하나만 손댄다. */
-let staleDay = '';
+let staleDay=todayStr(), nextPlanCheck=0;
 function refreshDelayButtons(){
   if($('appView').classList.contains('hidden')) return;
-  /* 켜 둔 채 자정을 넘겼으면 보관함의 지난 시간도 정리한다 */
-  const td = todayStr();
-  if(staleDay && staleDay !== td){
-    if(typeof clearStaleTimes === 'function'){
-      if(clearStaleTimes(inbox)){ markInbox(); renderInbox(); }
-      if(clearStaleTimes(priv)){  markPriv();  renderPriv();  }
+  const td=todayStr(), rollover=staleDay!==td;
+  if((rollover || Date.now()>=nextPlanCheck) && !document.hidden && dayReady &&
+     !isEditing() && !window.Pocket?.busy && !undoWriting && !privWriteInFlight && !inboxWriteInFlight){
+    const prev=staleDay;
+    staleDay=td;
+    nextPlanCheck=Date.now()+60000;
+    const a=clearStaleTimes(inbox), b=clearStaleTimes(priv);
+    if(a)markInbox();
+    if(b)markPriv();
+    if(a || b || rollover){
+      renderInbox();renderPriv();
+      if(prioMode)renderCats();
+      refreshScheduleDrawer();
+      window.Desk?.schedule();
     }
+    /* 어제의 오늘 화면을 그대로 두고 자정을 넘긴 경우만 이동한다. */
+    if(rollover && curDate===prev && !$('todayView').classList.contains('hidden') &&
+       window.Desk?.idleHome() && !dirty && !saveInFlight && !pendingRemote &&
+       !$('appView').inert && !topOverlay() && $('schedDrawer').classList.contains('hidden') && navigator.onLine){
+      loadDay(td);
+      return;
+    }
+    if(navigator.onLine && (rollover || [...inbox,...priv].some(t=>(t.gcalId||t.plus?.calAttempt?.id)&&DiaryCore.pastExecution(t,td))))
+      window.DiaryLinks?.check(false,!rollover);
   }
-  staleDay = td;
   const seen = new Map();
   const pick = tid => {
     if(seen.has(tid)) return seen.get(tid);
@@ -5128,6 +5149,7 @@ function refreshDelayButtons(){
     }
   });
 }
+window.addEventListener('focus',refreshDelayButtons);
 setInterval(refreshDelayButtons, 30000);       /* 30초마다 조용히 확인 */
 document.addEventListener('visibilitychange', () => { if(!document.hidden) refreshDelayButtons(); });
 
@@ -10404,25 +10426,22 @@ async function openDiaryOn(ds){
 let priv = [], privTimer = null, privDirty = false, privOpen = false;
 try{ privOpen = localStorage.getItem('privOpen')==='1'; }catch(e){}
 
-/* 기타 업무함·개인 용무함은 날짜에 매이지 않고 계속 남는 목록이다.
-   그래서 어제 잡아 둔 실행 시간이 오늘도 그대로 보인다 — 오늘 계획이 아닌데도.
-   날짜별 일지는 '미완료 가져오기'가 time 을 비워 주지만 이쪽은 그럴 자리가 없어,
-   목록을 읽을 때 지난 날짜에 잡아 둔 시간을 비워 준다. (캘린더 일정은 건드리지 않는다) */
+/* 완료된 항목과 기한은 유지한다. 지난 Google 연결은 조회가 끝난 뒤 DiaryLinks가 처리한다. */
 function clearStaleTimes(arr){
-  const today = todayStr();
-  let n = 0;
-  (arr||[]).forEach(t => {
-    if(!t || t.done || !t.time) return;
-    /* 날짜를 고른 용무는 그 날이 실행일이다. 예전 자료가 오늘로 잘못 적혀 있으면 여기서 바로잡는다 */
-    if(t.due && t.timeDay !== t.due) t.timeDay = t.due;
-    if(!t.timeDay) t.timeDay = today;                    /* 예전 자료 — 오늘 잡은 것으로 본다 */
-    /* ★ '오늘이 아니면'이 아니라 '지났으면' 비운다.
-         앞으로 잡아 둔 용무(치과 예약 같은)까지 지워 버리면 캘린더 연결이 끊기고
-         구글에는 일정만 미아로 남는다. */
-    if(t.timeDay < today && !t.gcalId && !t.plus?.calAttempt && !t.plus?.unpacked){
-      t.time = ''; t.timeDay = ''; t.gcalId = ''; t.gcalCalendar = ''; t.gcalSig = ''; n++;
+  const today=todayStr();
+  let n=0;
+  for(const t of arr||[]){
+    if(!t || t.done || t.status==='done' || t.plus?.route==='closed')continue;
+    const date=t.due || t.timeDay || today;
+    if(t.time && t.timeDay!==date){
+      t.timeDay=date;
+      n++;
     }
-  });
+    if(!DiaryCore.pastExecution(t,today)||t.gcalId||t.plus?.calAttempt?.id||window.DiaryLinks?.has(t))continue;
+    t.due=t.time=t.timeDay='';
+    if(t.plus)delete t.plus.unpacked;
+    n++;
+  }
   return n;
 }
 async function loadPriv(){
@@ -10682,7 +10701,7 @@ function attachBoxListeners(){
       const v = snap.exists()? snap.val() : [];
       const next = (Array.isArray(v)? v : Object.values(v||{})).map(normTask);
       if(JSON.stringify(next.map(t=>({...t,open:0}))) === JSON.stringify(inbox.map(t=>({...t,open:0})))) return;
-      inbox = next; renderInbox();
+      inbox = next; if(clearStaleTimes(inbox))markInbox(); renderInbox();
     };
     db.ref(`diaries/${USER.uid}/inbox`).on('value', inboxCb);
   }
@@ -10738,7 +10757,7 @@ function attachBoxListeners(){
       const v = snap.exists()? snap.val() : [];
       const next = (Array.isArray(v)? v : Object.values(v||{})).map(normTask);
       if(JSON.stringify(next.map(t=>({...t,open:0}))) === JSON.stringify(priv.map(t=>({...t,open:0})))) return;
-      priv = next; renderPriv();
+      priv = next; if(clearStaleTimes(priv))markPriv(); renderPriv();
     };
     db.ref(`diaries/${USER.uid}/priv`).on('value', privCb);
   }
@@ -13145,9 +13164,9 @@ function ovAddGoal(){
   if(el){ el.scrollIntoView({behavior:'smooth', block:'center'}); el.focus(); }
 }
 </script>
-<script src="./diary-desk.js?v=20261230.7"></script>
-<script src="./diary-links.js?v=20261230.7"></script>
-<script src="./diary-pocket.js?v=20261230.7"></script>
-<script src="./diary-paper.js?v=20261230.7"></script>
+<script src="./diary-desk.js?v=20261231.1"></script>
+<script src="./diary-links.js?v=20261231.1"></script>
+<script src="./diary-pocket.js?v=20261231.1"></script>
+<script src="./diary-paper.js?v=20261231.1"></script>
 </body>
 </html>

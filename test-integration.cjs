@@ -346,6 +346,26 @@ async function view(v) {
   click('#moreMenu [data-act=mode]');
   await wait();
   assert(text().includes('PRIVATE'));
+  const daily = run('priv[0]');
+  Object.assign(daily, {
+    status: 'doing',
+    note: '나의 퀵메모',
+    plus: {
+      review: ds,
+      next: '나의 다음 행동',
+      log: [{ type: 'progress', note: '진척 원문', date: prior, id: 'log-1' }],
+    },
+  });
+  w.Desk.draw();
+  click('#deskMain .dx-title');
+  assert(!d.querySelector('#deskMain .dx-hero').textContent.includes('나의 다음 행동'));
+  assert(!text().includes('우선 처리'));
+  assert.equal(text().split('나의 다음 행동').length, 2);
+  assert(d.querySelector('.dx-selected').textContent.includes('나의 퀵메모'));
+  assert(!d.querySelector('.dx-selected').textContent.includes('진척 원문'));
+  assert.equal(daily.plus.log[0].note, '진척 원문');
+  console.log('OK next action and memo shown once, history preserved in task only');
+
   assert.equal(el('tabToday').textContent, '오늘의 생활');
   click('#moreBtn');
   assert(d.querySelector('#moreMenu [data-val=annual]').hidden);
@@ -1134,6 +1154,107 @@ async function view(v) {
   assert.equal(data[otherKey].decor.stamp, 'stars');
   click('#deskClose');
   console.log('OK stationery, safe caption, undo, clear, theme choices, concurrent calendar edits');
+  // Rollover leaves the old date and Google event intact, and resets the execution slot only.
+  const tomorrow = w.DiaryCore.shift(ds, 1);
+  const pastPlan = {
+    id: 'past-box',
+    text: '연습',
+    due: prior,
+    timeDay: prior,
+    time: '12:15',
+    dur: 45,
+    status: 'doing',
+    deadline: prior,
+    note: '유지',
+    plus: { unpacked: true, review: ds, next: '계속' },
+  };
+  const vals = [
+    w.normTask(pastPlan),
+    w.normTask({ ...pastPlan, time: '' }),
+    w.normTask({ ...pastPlan, due: '' }),
+    w.normTask({ ...pastPlan, done: true }),
+    w.normTask({ ...pastPlan, due: tomorrow }),
+    w.normTask({ ...pastPlan, due: ds }),
+    w.normTask({ ...pastPlan, plus: { route: 'closed' } }),
+  ];
+  w.clearStaleTimes(vals);
+  for (const x of vals.slice(0, 3)) {
+    assert.equal(x.due + x.time + x.timeDay, '');
+    assert.equal(x.note, '유지');
+    assert.equal(x.status, 'doing');
+    assert.equal(x.deadline, prior);
+    assert.equal(x.plus.next, '계속');
+    assert.equal(x.plus.review, ds);
+  }
+  assert.equal(vals[3].due, prior);
+  assert.equal(vals[4].timeDay, tomorrow);
+  assert.equal(vals[5].time, pastPlan.time);
+  assert.equal(vals[6].due, prior);
+  assert.equal(w.clearStaleTimes(vals), 0);
+  const priorCopy = {
+    date: prior,
+    data: w.normalize({
+      cats: [
+        {
+          id: 'carry-source',
+          name: '이월 연습',
+          tasks: [
+            { ...pastPlan, id: 'stale', gcalId: 'past-event' },
+            { ...pastPlan, id: 'later', due: tomorrow, gcalId: 'future-event' },
+            { ...pastPlan, id: 'no-time', time: '' },
+            { ...pastPlan, id: 'today-only', due: ds, time: '' },
+          ],
+        },
+      ],
+    }),
+  };
+  const rawBefore = JSON.stringify(priorCopy);
+  w.carryFromWorkDay(priorCopy, { moved: 0, skipped: 0, carriedNotes: 0 });
+  assert.equal(JSON.stringify(priorCopy), rawBefore);
+  assert.equal(row('stale').t.due + row('stale').t.time + row('stale').t.gcalId, '');
+  assert.equal(row('stale').t.deadline, prior);
+  assert.equal(row('later').t.gcalId, 'future-event');
+  assert.equal(row('later').t.timeDay, tomorrow);
+  assert.equal(row('no-time').t.due, '');
+  assert.equal(row('today-only').t.due, ds);
+  const pastLinked = Object.assign(addFixture('priv', 'prior-linked'), {
+    due: prior,
+    timeDay: prior,
+    gcalId: 'yesterday',
+  });
+  const forward = Object.assign(addFixture('inbox', 'moved-on-google'), {
+    due: prior,
+    timeDay: prior,
+    gcalId: 'moved',
+  });
+  const unknown = Object.assign(addFixture('priv', 'lost-id'), {
+    due: prior,
+    timeDay: prior,
+    plus: { calAttempt: { id: 'retry', key: 'family', ds: prior } },
+  });
+  events.set('yesterday', { id: 'yesterday', start: prior + 'T12:15:00', end: prior + 'T13:00:00' });
+  events.set('moved', { id: 'moved', start: tomorrow + 'T11:00:00', end: tomorrow + 'T11:45:00' });
+  const eventState = JSON.stringify([...events]),
+    oldWrites = [posts.length, changes.length];
+  mode = 'fail';
+  await w.DiaryLinks.check(false, true);
+  assert.equal(pastLinked.gcalId, 'yesterday');
+  assert.equal(unknown.plus.calAttempt.id, 'retry');
+  mode = 'ok';
+  await w.DiaryLinks.check(false, true);
+  assert.equal(pastLinked.due + pastLinked.time + pastLinked.timeDay + pastLinked.gcalId, '');
+  assert.equal(data[root + 'priv'].find((x) => x.id === 'prior-linked').due, '');
+  assert.equal(pastLinked.note, 'memo');
+  assert.equal(forward.due, tomorrow);
+  assert.equal(forward.time, '11:00');
+  assert.equal(forward.gcalId, 'moved');
+  assert.equal(unknown.time + unknown.due, '');
+  assert(!unknown.plus.calAttempt);
+  assert.equal(JSON.stringify([...events]), eventState);
+  assert.deepEqual([posts.length, changes.length], oldWrites);
+  console.log(
+    'OK past slots, date-only tasks, carry copies, no Google writes, future moves and offline retries',
+  );
   await auth.cb(null);
   assert(el('desk').hidden);
   assert.equal(errors.length, 0);

@@ -152,6 +152,18 @@
     }
     return false;
   }
+  // The execution date can expire. A deadline and a review date are independent.
+  function pastExecution(t, today, now = Date.now()) {
+    if (!t || t.done || t.status === 'done' || meta(t).route === 'closed') return false;
+    const date = t.due || t.timeDay;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date >= today) return false;
+    // A plan starting late yesterday may still be in progress.
+    if (t.time && date === shift(today, -1)) {
+      const start = Date.parse(date + 'T' + t.time);
+      if (start + (Number(t.dur) || 60) * 60000 > now) return false;
+    }
+    return true;
+  }
   function bin(t, ds, index, box = false) {
     const r = route(t, ds);
     if (['closed', 'done'].includes(r)) return r;
@@ -161,7 +173,8 @@
     const at = t.due || t.timeDay || (box ? '' : t.time ? ds : '');
     if (t.deadline === ds) return 'must';
     if (at === ds && t.time) return 'timed';
-    if (at && at <= ds) return 'must';
+    if (at === ds) return 'planned';
+    if (at && at < ds) return 'replan';
     if (at > ds) return 'future';
     return 'free';
   }
@@ -417,6 +430,7 @@
     blocked,
     cycle,
     bin,
+    pastExecution,
     mins,
     capacity,
     activity,

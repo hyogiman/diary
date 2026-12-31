@@ -206,3 +206,18 @@ test('category copies preserve text without copying work, scheduling or calendar
     [0, 0, 0, 0, 0],
   );
 });
+
+test('execution expiry is independent of deadlines, review dates, and overnight work', () => {
+  const today = '2027-01-01',
+    before = '2026-12-31',
+    now = Date.parse(today + 'T00:15:00');
+  const t = task('a', { due: before, time: '23:30', dur: 60 });
+  assert.equal(K.pastExecution(t, today, now), false);
+  assert.equal(K.pastExecution(t, today, now + 16 * 60000), true);
+  assert.equal(K.pastExecution({ ...t, done: true }, today, now + 3600000), false);
+  assert.equal(K.pastExecution(task('b', { deadline: before, plus: { review: before } }), today, now), false);
+  assert.equal(K.bin(task('c', { deadline: today }), today), 'must');
+  assert.equal(K.bin(task('c', { due: today }), today), 'planned');
+  assert.equal(K.bin(task('c', { due: before }), today), 'replan');
+  assert.equal(K.bin(task('c', { due: today, time: '12:00' }), today), 'timed');
+});
